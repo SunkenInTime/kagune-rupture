@@ -5,7 +5,14 @@
   "observability": {
     "enabled": true
   },
+  "workers_dev": true,
   "assets": {
     "directory": "."
-  }
+  },
+  "routes": [
+    {
+      "pattern": "daracloud.uk/*",
+      "zone_name": "daracloud.uk"
+    }
+  ]
 }
