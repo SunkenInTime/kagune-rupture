@@ -11,8 +11,8 @@
   },
   "routes": [
     {
-      "pattern": "daracloud.uk/*",
-      "zone_name": "daracloud.uk"
+      "pattern": "box.daracloud.uk",
+      "custom_domain": true
     }
   ]
 }
