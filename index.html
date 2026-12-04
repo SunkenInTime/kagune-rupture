@@ -1,0 +1,3749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Malignant Host — rupture study</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .kg {
+    width: 100%;
+    font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+    color: var(--foreground, #1d1b1c);
+  }
+  .stage {
+    position: relative;
+    width: 100%;
+    height: 500px;
+    border-radius: var(--radius, 10px);
+    overflow: hidden;
+    background: #ece9e2;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+    transition: background-color .35s ease;
+  }
+  .stage[data-backdrop="void"] { background: #070607; }
+  .stage canvas { display: block; width: 100%; height: 100%; }
+  .aim {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; overflow: visible;
+    color: rgba(24, 8, 10, .80);
+    fill: none; stroke: currentColor; stroke-width: 1;
+    stroke-linecap: square;
+  }
+  .stage[data-backdrop="void"] .aim { color: rgba(232, 214, 216, .82); }
+  .aim[data-kind="box"] { color: #8d0b14; }
+  .stage[data-backdrop="void"] .aim[data-kind="box"] { color: #e0424c; }
+  .aim text {
+    font: 500 8.5px/1 var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+    letter-spacing: .16em; fill: currentColor; stroke: none;
+  }
+  .aim #aimGhost { stroke-dasharray: 2 4; opacity: .7; }
+  .aim #aimCharge { stroke-width: 2; }
+  .aim #aimHead, .aim #aimDot { fill: currentColor; stroke: none; }
+  .hud {
+    position: absolute;
+    font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase;
+    color: rgba(26, 16, 17, .46);
+    pointer-events: none;
+    white-space: nowrap;
+    transition: color .35s ease;
+  }
+  .stage[data-backdrop="void"] .hud { color: rgba(220, 206, 208, .40); }
+  .hud-l { bottom: 10px; left: 12px; display: flex; gap: 10px; }
+  .hud-l b { font-weight: 500; color: inherit; }
+  .hud-r { top: 10px; right: 12px; }
+  .fallback {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; font-size: 12px; line-height: 1.6;
+    color: rgba(40, 20, 22, .7); letter-spacing: .04em;
+  }
+  .fallback[hidden] { display: none; }
+
+  .bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    margin-top: 8px;
+    font-size: 11px; letter-spacing: .09em;
+  }
+  .bar .sp { flex: 1 1 auto; }
+  .sliders {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .srow {
+    display: flex; align-items: center; gap: 6px;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--border, rgba(128, 128, 128, .24));
+    border-radius: calc(var(--radius, 10px) - 4px);
+    background: var(--card, transparent);
+    font-size: 10px; letter-spacing: .09em; text-transform: uppercase;
+  }
+  .srow .s-lbl { opacity: .66; white-space: nowrap; }
+  .srow .s-val { min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; opacity: .88; }
+  .srow input[type="range"] {
+    flex: 1 1 0;
+    min-width: 0;
+    width: 100%;
+    height: 3px;
+    appearance: none; -webkit-appearance: none;
+    background: var(--border, rgba(128, 128, 128, .32));
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
+  }
+  .srow input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 11px; height: 11px; border-radius: 1px;
+    transform: rotate(45deg);
+    background: #6e060c;
+    border: 1.5px solid var(--background, #0a090a);
+    box-shadow: 0 0 0 1px rgba(120, 10, 16, .45);
+    cursor: pointer;
+  }
+  .srow input[type="range"]::-moz-range-thumb {
+    width: 11px; height: 11px; border-radius: 1px;
+    transform: rotate(45deg);
+    background: #6e060c;
+    border: 1.5px solid var(--background, #0a090a);
+    cursor: pointer;
+  }
+  .btn {
+    appearance: none; -webkit-appearance: none;
+    font: inherit; letter-spacing: inherit;
+    color: var(--foreground, #1d1b1c);
+    background: var(--card, transparent);
+    border: 1px solid var(--border, rgba(128, 128, 128, .28));
+    border-radius: calc(var(--radius, 10px) - 4px);
+    padding: 6px 10px;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color .15s ease, opacity .15s ease;
+  }
+  .btn:hover { background: var(--secondary, rgba(128, 128, 128, .12)); }
+  .btn:focus-visible { outline: 2px solid #7a070f; outline-offset: 1px; }
+  .btn.on { background: var(--secondary, rgba(128, 128, 128, .16)); }
+  .btn.erupt::before {
+    content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px;
+    border-radius: 1px; transform: rotate(45deg) translateY(-1px);
+    background: #78070f;
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border, rgba(128, 128, 128, .28));
+    border-radius: calc(var(--radius, 10px) - 4px);
+    overflow: hidden;
+  }
+  .seg .btn { border: 0; border-radius: 0; opacity: .5; background: transparent; }
+  .seg .btn + .btn { border-left: 1px solid var(--border, rgba(128, 128, 128, .28)); }
+  .seg .btn.on { opacity: 1; background: var(--secondary, rgba(128, 128, 128, .16)); }
+  .btn.toggle { opacity: .55; }
+  .btn.toggle.on { opacity: 1; }
+  @media (max-width: 560px) {
+    .hud-r { display: none; }
+    .bar .sp { display: none; }
+    .sliders { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="kg">
+  <div class="stage" id="stage" data-backdrop="paper">
+    <canvas id="gl" aria-label="Interactive 3D study: a small white porcelain box on a studio floor. Something far too large for it tears out — black, wet, hollow double-helix stalks — and then stands there, twitching."></canvas>
+    <svg class="aim" id="aim" aria-hidden="true" style="display:none">
+      <path id="aimRing" d="" />
+      <path id="aimGhost" d="" />
+      <path id="aimLine" d="" />
+      <circle id="aimCharge" cx="0" cy="0" r="12" pathLength="1" stroke-dasharray="0 1" />
+      <path id="aimHead" d="" />
+      <circle id="aimDot" cx="0" cy="0" r="1.8" />
+      <text id="aimTxt" x="0" y="0"></text>
+    </svg>
+    <div class="hud hud-l"><b id="hudState">quiet</b><span id="hudTime"></span></div>
+    <div class="hud hud-r">press floor or box &nbsp;·&nbsp; hold to build &nbsp;·&nbsp; drag to aim</div>
+    <div class="fallback" id="fallback" hidden></div>
+  </div>
+  <div class="bar" role="toolbar" aria-label="Host controls">
+    <button class="btn erupt" id="bErupt" type="button">ERUPT</button>
+    <button class="btn" id="bReset" type="button">RESET</button>
+    <span class="sp"></span>
+    <div class="seg" role="group" aria-label="Helix strands">
+      <button class="btn" id="bSingle" type="button" aria-pressed="false">SINGLE</button>
+      <button class="btn on" id="bDouble" type="button" aria-pressed="true">DOUBLE</button>
+    </div>
+    <button class="btn toggle" id="bSlow" type="button" aria-pressed="false">0.2×</button>
+    <div class="seg" role="group" aria-label="Backdrop">
+      <button class="btn on" id="bPaper" type="button" aria-pressed="true">PAPER</button>
+      <button class="btn" id="bVoid" type="button" aria-pressed="false">VOID</button>
+    </div>
+  </div>
+  <div class="sliders">
+    <div class="srow">
+      <span class="s-lbl">RECOIL</span>
+      <input id="rRecoil" type="range" min="0" max="150" value="95" aria-label="Physical recoil kick against floor" />
+      <span class="s-val" id="recVal">95%</span>
+    </div>
+    <div class="srow">
+      <span class="s-lbl">FRACTURE</span>
+      <input id="rFrac" type="range" min="0" max="100" value="76" aria-label="Structural fracture and wrongness" />
+      <span class="s-val" id="fVal">76%</span>
+    </div>
+    <div class="srow">
+      <span class="s-lbl">LOOPS</span>
+      <input id="rLoops" type="range" min="25" max="140" value="68" aria-label="Spiral loop density" />
+      <span class="s-val" id="lVal">6.8</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage'), canvas = $('gl'), fallback = $('fallback');
+const PI = Math.PI, DEG = PI / 180;
+const MAXK = 7;
+const RINGS = 560;
+const ARC_SEGS = 12;
+const FIL_SEGS = 16;
+const MAX_PARTICLES = 1100;
+const MAX_SITES = 3;
+const MAX_CRATERS = 8;
+const CUBE_HALF = 0.30;          // small fragile porcelain box standing on the wide studio floor
+const FLOOR_Y = -2.05;
+const PRE = 0.13;                // the dread window: touch -> breakthrough. Short enough to be a flinch, long enough to see it coming.
+const SHADOW_SIZE = 2048, SHADOW_HALF = 10.5, SHADOW_CX = 1.2, SHADOW_CZ = 0.6, SHADOW_HMAX = 12.0;
+
+const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ------------------------------------------------------------------ math & quaternions
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rotAxis = (v, k, a) => {
+  const c = Math.cos(a), s = Math.sin(a), kv = cross(k, v), kd = dot(k, v) * (1 - c);
+  return [v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd];
+};
+
+function qNorm(q) { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0]/l, q[1]/l, q[2]/l, q[3]/l]; }
+function qMul(a, b) {
+  return [
+    a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+    a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+    a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+    a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2],
+  ];
+}
+function qFromAxisAngle(axis, ang) {
+  const s = Math.sin(ang * 0.5);
+  return [axis[0]*s, axis[1]*s, axis[2]*s, Math.cos(ang * 0.5)];
+}
+function qRotVec(q, v) {
+  const qv = [q[0], q[1], q[2]];
+  const t = mul(cross(qv, v), 2);
+  return add(v, add(mul(t, q[3]), cross(qv, t)));
+}
+function qInvRotVec(q, v) { return qRotVec([-q[0], -q[1], -q[2], q[3]], v); }
+function qToMat4(q, pos) {
+  const [x, y, z, w] = q;
+  const x2 = x+x, y2 = y+y, z2 = z+z;
+  const xx = x*x2, xy = x*y2, xz = x*z2, yy = y*y2, yz = y*z2, zz = z*z2;
+  const wx = w*x2, wy = w*y2, wz = w*z2;
+  return new Float32Array([
+    1 - (yy + zz), xy + wz,       xz - wy,       0,
+    xy - wz,       1 - (xx + zz), yz + wx,       0,
+    xz + wy,       yz - wx,       1 - (xx + yy), 0,
+    pos[0],        pos[1],        pos[2],        1
+  ]);
+}
+function qToMat3(q) {
+  const [x, y, z, w] = q;
+  const x2 = x+x, y2 = y+y, z2 = z+z;
+  const xx = x*x2, xy = x*y2, xz = x*z2, yy = y*y2, yz = y*z2, zz = z*z2;
+  const wx = w*x2, wy = w*y2, wz = w*z2;
+  return new Float32Array([
+    1 - (yy + zz), xy + wz,       xz - wy,
+    xy - wz,       1 - (xx + zz), yz + wx,
+    xz + wy,       yz - wx,       1 - (xx + yy),
+  ]);
+}
+function perspective(fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+}
+function lookAt(eye, target, up) {
+  const z = norm(sub(eye, target)), x = norm(cross(up, z)), y = cross(z, x);
+  return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0,
+    -dot(x, eye), -dot(y, eye), -dot(z, eye), 1]);
+}
+function mat4mul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  }
+  return o;
+}
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+
+// ------------------------------------------------------------------ light rig & shared state
+// One hard key from behind-left: the growth reads as an ink silhouette whose thin torn edges bleed
+// light, and every stalk rakes a long real shadow across the floor toward the viewer.
+const SUN = norm([-0.55, 0.70, -0.30]);
+const RIM_A = norm([0.78, 0.28, -0.58]);
+const RIM_B = norm([-0.80, 0.12, -0.55]);
+const BASE_FOV = 33 * DEG;
+const rnd = mulberry32(90210);
+function fractVal(x) { return x - Math.floor(x); }
+
+let clock = 0;
+let timeScale = 1;
+let frozen = false;
+let recoilTarget = 0.95;
+let frac = 0.76, fracTarget = 0.76;
+let loops = 6.8, loopsTarget = 6.8;
+let doubleHelix = true;
+let paper = 1, paperTarget = 1;
+let tilt = [0, 0], tiltTarget = [0, 0];
+let particles = [];
+let seedCounter = 1;
+let cam = { eye: [0, 0, 8], fov: BASE_FOV, aspect: 1, target: [0, 0, 0], vp: null };
+let W = 1, H = 1, dpr = 1, stageW = 1, stageH = 1;
+
+// ------------------------------------------------------------------ grounded host box rigid body
+const BOX_CORNERS = [
+  [-CUBE_HALF, -CUBE_HALF, -CUBE_HALF], [ CUBE_HALF, -CUBE_HALF, -CUBE_HALF],
+  [-CUBE_HALF,  CUBE_HALF, -CUBE_HALF], [ CUBE_HALF,  CUBE_HALF, -CUBE_HALF],
+  [-CUBE_HALF, -CUBE_HALF,  CUBE_HALF], [ CUBE_HALF, -CUBE_HALF,  CUBE_HALF],
+  [-CUBE_HALF,  CUBE_HALF,  CUBE_HALF], [ CUBE_HALF,  CUBE_HALF,  CUBE_HALF],
+];
+
+const HOST_START_POS = [0.0, FLOOR_Y + CUBE_HALF, 0.0];
+const HOST_START_Q = qFromAxisAngle([0, 1, 0], -0.42);
+const MAX_TRAIL = 20;
+const MAX_FLOOR_SITES = 5;
+const ID_MAT4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+const ID_MAT3 = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+
+let host = null;
+let sites = [];         // growths grafted onto the box
+let floorSites = [];    // growths torn straight out of a touched spot on the floor
+let craters = [];       // fractured floor: eruption craters (kind 0) and box-slam cracks (kind 1)
+let trailPts = [];      // [{x, z, r, a}] wet bounce / skid marks
+let trailBuf = new Float32Array(MAX_TRAIL * 4);
+const craterBufA = new Float32Array(MAX_CRATERS * 4);
+const craterBufB = new Float32Array(MAX_CRATERS * 4);
+let trailTimer = 0;
+let lastSlamAt = -9;
+let lastBeatPh = 0;
+let camFocus = [0.0, FLOOR_Y + 0.41, 0.0];
+
+function addFloorMark(x, z, r, a) {
+  if (trailPts.length > 0) {
+    const last = trailPts[trailPts.length - 1];
+    if (Math.hypot(x - last.x, z - last.z) < 0.14 && r <= last.r * 1.1) {
+      last.a = Math.min(1.0, Math.max(last.a, a));
+      return;
+    }
+  }
+  trailPts.push({ x, z, r, a });
+  if (trailPts.length > MAX_TRAIL) trailPts.shift();
+}
+
+function addCrater(x, z, r, kind, strength, seed) {
+  if (craters.length >= MAX_CRATERS) {
+    let k = craters.findIndex((q) => q.kind === 1);
+    craters.splice(k < 0 ? 0 : k, 1);
+  }
+  const c = { x, z, r, kind, strength, seed: (Math.abs(seed) % 97) * 0.731 + 0.37, born: clock };
+  craters.push(c);
+  return c;
+}
+
+// ------------------------------------------------------------------ camera rig (damped springs, never a random shake)
+// Every jolt is a single physical impulse: the lens is shoved back along the eruption axis, the field of
+// view punches wide and rings down, the horizon rolls a fraction of a degree. You feel mass, not noise.
+const rig = {
+  dist: 8.6, distV: 0,
+  fovK: 0, fovV: 0, roll: 0, rollV: 0,
+  push: [0, 0, 0], pushV: [0, 0, 0],
+  dread: 0, punch: 0, punchW: [0, 0, 0], flash: 0,
+  inkAt: -1, inkT: 0, hitStop: 0,
+};
+let kickFlip = 1;
+function kickCamera(worldPos, worldDir, power) {
+  const k = reduceMotion ? power * 0.15 : power;
+  rig.fovV += 1.55 * k;
+  rig.pushV = add(rig.pushV, mul(worldDir, -3.0 * k));
+  kickFlip = -kickFlip;
+  rig.rollV += kickFlip * 0.34 * k;
+  if (!reduceMotion && k >= rig.punch) { rig.punch = Math.min(1, k); rig.punchW = worldPos.slice(); }
+  rig.flash = Math.max(rig.flash, Math.min(1, k));
+}
+function resetRig() {
+  rig.distV = 0; rig.fovK = rig.fovV = rig.roll = rig.rollV = 0;
+  rig.push = [0, 0, 0]; rig.pushV = [0, 0, 0];
+  rig.punch = rig.flash = rig.inkT = rig.hitStop = 0; rig.inkAt = -1;
+}
+
+function resetHost() {
+  host = {
+    pos: HOST_START_POS.slice(),
+    vel: [0, 0, 0],
+    quat: HOST_START_Q.slice(),
+    angVel: [0, 0, 0],
+    comLocal: [0, 0, 0],
+    invMass: 1.0,
+    invInertia: 1.0 / 0.075,
+  };
+  sites = [];
+  floorSites = [];
+  craters = [];
+  particles = [];
+  trailPts = [];
+  trailBuf.fill(0);
+  trailTimer = 0;
+  lastSlamAt = -9;
+  resetRig();
+}
+
+// Sculptural hierarchy: 1 COLOSSAL central arterial organ + 3 beefier but clearly subordinate,
+// wider-splayed parasitic offshoots — massive scale disparity, zero clutter!
+const CONE_SPECS = [
+  { phi:   0, cone:  2.5, ring: 0.00, len: 7.75, segs: 7, rad: 0.340, bore: 0.62, turns: 0.96, growDur: 0.170 },
+  { phi:  26, cone: 28.5, ring: 0.09, len: 5.15, segs: 6, rad: 0.168, bore: 0.59, turns: 1.06, growDur: 0.195 },
+  { phi: 150, cone: 33.5, ring: 0.10, len: 4.35, segs: 5, rad: 0.142, bore: 0.57, turns: 0.94, growDur: 0.210 },
+  { phi: 268, cone: 30.0, ring: 0.09, len: 4.80, segs: 6, rad: 0.155, bore: 0.59, turns: 1.10, growDur: 0.200 },
+];
+const STAGGER = [0.044, 0.090, 0.142];
+
+// Shared 3D circular-cone double-helix generator (used for BOTH box-grafted and floor-rooted eruptions)
+function buildConeData(originLocal, surfaceNrm, dirLocal, lenScale, seed, isFloor) {
+  const R = mulberry32(seed);
+  const r = (a, b) => a + (b - a) * R();
+
+  const U = norm(dirLocal);
+  const ref = Math.abs(U[1]) < 0.85 ? [0, 1, 0] : [1, 0, 0];
+  const Tx = norm(cross(ref, U));
+  const Tz = cross(U, Tx);
+  const ringTwist = r(0, 2 * PI);
+  const ls = clamp(lenScale, 0.72, 1.55);
+
+  // irregular order of arrival for the three leaner satellite shoots
+  const order = [0, 1, 2];
+  for (let i = 2; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
+
+  const lances = CONE_SPECS.map((sp, idx) => {
+    const segs = sp.segs;
+    const phi = sp.phi * DEG + (idx === 0 ? 0 : ringTwist + r(-10, 10) * DEG);
+    const cone = (sp.cone + (idx === 0 ? 0 : r(-2.5, 2.5))) * DEG;
+
+    const radCircle = add(mul(Tx, Math.cos(phi)), mul(Tz, Math.sin(phi)));
+    const tanCircle = add(mul(Tx, -Math.sin(phi)), mul(Tz, Math.cos(phi)));
+    let baseDir = norm(add(mul(U, Math.cos(cone)), mul(radCircle, Math.sin(cone))));
+    // Keep every outer stalk of a floor eruption cleanly above the floor plane
+    if (isFloor && baseDir[1] < 0.14) {
+      baseDir = norm([baseDir[0], 0.14, baseDir[2]]);
+    }
+    const total = sp.len * ls * r(0.94, 1.06);
+
+    let rawLens = [];
+    for (let i = 0; i < segs; i++) rawLens.push(r(0.58, 1.50));
+    const sum = rawLens.reduce((a, b) => a + b, 0);
+    const lens = rawLens.map((x) => (x / sum) * total);
+
+    const dirs = [];
+    let curDir = baseDir.slice();
+    for (let i = 0; i < segs; i++) {
+      if (i > 0) {
+        const kRad = (i % 2 === 0 ? 1 : -1) * r(0.05, 0.13);
+        const kTan = r(-0.11, 0.11);
+        curDir = norm(add(baseDir, add(mul(radCircle, kRad), mul(tanCircle, kTan))));
+        if (isFloor && curDir[1] < 0.08) curDir = norm([curDir[0], 0.08, curDir[2]]);
+      }
+      dirs.push(curDir);
+    }
+
+    const pinches = [];
+    const pinchesB = [];
+    const pinchCount = Math.min(4, segs - 1);
+    let acc = 0;
+    for (let i = 0; i < pinchCount; i++) {
+      acc += lens[i] / total;
+      pinches.push(clamp(acc + r(-0.02, 0.02), 0.18, 0.86));
+      pinchesB.push(clamp(acc + (i % 2 === 0 ? 0.065 : -0.065) + r(-0.02, 0.02), 0.18, 0.88));
+    }
+    while (pinches.length < 4) { pinches.push(-1.0); pinchesB.push(-1.0); }
+
+    const rungs = [];
+    const rungCount = 6;
+    for (let i = 0; i < rungCount; i++) {
+      rungs.push({
+        s: clamp(0.14 + (i / rungCount) * 0.68 + r(-0.04, 0.04), 0.12, 0.84),
+        sOff: r(-0.022, 0.022),
+        thick: r(0.0045, 0.0095),
+        sag: r(0.008, 0.028),
+        snapAt: i % 3 === 2 ? r(2.0, 5.5) : 9999,
+      });
+    }
+
+    const dirsF = new Float32Array(MAXK * 3);
+    const lensF = new Float32Array(MAXK);
+    for (let i = 0; i < segs; i++) {
+      dirsF.set(dirs[i], i * 3);
+      lensF[i] = lens[i];
+    }
+
+    const ringMult = isFloor ? 2.2 : 1.0;
+    const rootLocal = add(sub(originLocal, mul(U, isFloor ? 0.12 : 0.06)), mul(radCircle, sp.ring * ringMult));
+
+    return {
+      idx, segs, dirs, lens, dirsF, lensF, baseDir,
+      rootLocal,
+      pinches: new Float32Array(pinches),
+      pinchesB: new Float32Array(pinchesB),
+      rungs,
+      total, rad: sp.rad, bore: sp.bore,
+      turns: sp.turns * r(0.92, 1.08),
+      phase: idx * 1.9 + r(-0.4, 0.4),
+      spin: idx % 2 === 1 ? -1 : 1,
+      ovalA: r(1.16, 1.32), ovalB: r(0.72, 0.84), ovalRot: r(-0.8, 0.8),
+      seed: r(0, 60),
+      delay: PRE + (idx === 0 ? 0 : STAGGER[order[idx - 1]]),
+      growDur: sp.growDur,
+      prevGrow: 0,
+      curGrow: 0,
+      growRate: 0,
+      burst: false,
+      cracked: false,
+      twitchAt: sp.growDur + 0.9 + idx * 0.65 + r(0.2, 1.6),
+      twitchS: r(0.26, 0.78),
+      twitchSign: R() < 0.5 ? -1 : 1,
+      twitchApplied: false,
+      twitchBoost: 1,
+      twitchAmp: 0,
+    };
+  });
+
+  const rimTethers = [];
+  for (let i = 0; i < lances.length; i++) {
+    const phi = (i * 72 + r(-20, 20)) * DEG;
+    const rimDir = add(mul(Tx, Math.cos(phi)), mul(Tz, Math.sin(phi)));
+    const rimRad = isFloor ? r(0.18, 0.36) : r(0.09, 0.17);
+    const rimPt = add(originLocal, add(mul(rimDir, rimRad), mul(surfaceNrm, 0.02)));
+    rimTethers.push({
+      lanceIdx: i,
+      s: r(0.10, 0.22),
+      rimLocal: rimPt,
+      snapAt: i % 2 === 1 ? r(1.8, 4.4) : 9999,
+      thick: r(0.0022, 0.0044),
+    });
+  }
+
+  return { lances, rimTethers, U, convulseAt: PRE + 4.0 + r(0, 4.5) };
+}
+
+// Where a growth aimed along worldDir tears out of the box (box-local exit point + face normal)
+function boxExit(worldDir) {
+  const dirW = norm(worldDir);
+  const dirL = norm(qInvRotVec(host.quat, dirW));
+  const ax = Math.abs(dirL[0]), ay = Math.abs(dirL[1]), az = Math.abs(dirL[2]);
+  const maxC = Math.max(ax, ay, az, 1e-5);
+  const localPos = mul(dirL, CUBE_HALF / maxC);
+  let localNrm = [0, 1, 0];
+  if (ax >= ay && ax >= az) localNrm = [Math.sign(dirL[0]), 0, 0];
+  else if (ay >= ax && ay >= az) localNrm = [0, Math.sign(dirL[1]), 0];
+  else localNrm = [0, 0, Math.sign(dirL[2])];
+  const lim = CUBE_HALF * 0.68;
+  for (let i = 0; i < 3; i++) {
+    if (localNrm[i] === 0) localPos[i] = clamp(localPos[i], -lim, lim);
+  }
+  return { dirW, dirL, localPos, localNrm };
+}
+
+// Spawn a malignant growth OUT OF THE BOX itself (touching / dragging on the box)
+function spawnOutgrowthAlongWorldDir(worldDir, lenScale, seed, replaceExisting, chargeAmt) {
+  if (replaceExisting) {
+    resetHost();
+  } else if (sites.length >= MAX_SITES) {
+    sites.shift();
+  }
+  const { dirW, dirL, localPos, localNrm } = boxExit(worldDir);
+  const { lances, rimTethers, U, convulseAt } = buildConeData(localPos, localNrm, dirL, lenScale, seed, false);
+
+  sites.push({
+    hostType: 'box',
+    localPos: localPos.slice(),
+    localNrm,
+    localDir: U,
+    initWorldDir: dirW.slice(),
+    initQuat: host.quat.slice(),
+    bornAt: clock,
+    brokeThrough: false,
+    charge: chargeAmt || 0,
+    growAvg: 0,
+    dripAcc: 0,
+    convulseAt,
+    seed,
+    lances,
+    rimTethers,
+  });
+}
+
+function floorDir(worldDir) {
+  let d = norm(worldDir);
+  if (d[1] < 0.24) d = norm([d[0], 0.24, d[2]]);
+  return d;
+}
+
+// Spawn a malignant growth STRAIGHT OUT OF THE STUDIO FLOOR at any touched 3D point
+function spawnFloorOutgrowth(worldPos, worldDir, lenScale, seed, chargeAmt) {
+  if (floorSites.length >= MAX_FLOOR_SITES) floorSites.shift();
+  const origin = [clamp(worldPos[0], -5.8, 5.8), FLOOR_Y, clamp(worldPos[2], -5.2, 4.4)];
+  const dirW = floorDir(worldDir);
+
+  const { lances, rimTethers, U, convulseAt } = buildConeData([0, 0, 0], [0, 1, 0], dirW, lenScale, seed, true);
+  const modelMat = new Float32Array([
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    origin[0], origin[1], origin[2], 1,
+  ]);
+  // The floor starts to bruise and hairline-crack the instant it is touched; it bursts at PRE.
+  addCrater(origin[0], origin[2], 0.62 * (0.92 + 0.3 * (chargeAmt || 0)), 0, 1.0, seed);
+
+  floorSites.push({
+    hostType: 'floor',
+    worldOrigin: origin,
+    modelMat,
+    localPos: [0, 0, 0],
+    localNrm: [0, 1, 0],
+    localDir: U,
+    initWorldDir: U.slice(),
+    bornAt: clock,
+    brokeThrough: false,
+    charge: chargeAmt || 0,
+    growAvg: 0,
+    dripAcc: 0,
+    convulseAt,
+    seed,
+    lances,
+    rimTethers,
+  });
+}
+
+function organicGrowCurve(u) {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  // Violent rushing burst: rockets out, brief taut pressure surge, snaps to length
+  const base = 1 - Math.pow(1 - u, 3.6);
+  const surge = Math.sin(u * PI * 2.5) * 0.055 * (1 - u);
+  return clamp(base + surge, 0, 1);
+}
+
+function localSpine(ln, s, fracVal) {
+  const L = clamp(s, 0, 1) * ln.total;
+  let p = ln.rootLocal.slice();
+  let acc = 0;
+  for (let i = 0; i < ln.segs; i++) {
+    const d = norm(add(mul(ln.baseDir, 1 - fracVal), mul(ln.dirs[i], fracVal)));
+    const l = ln.lens[i];
+    if (L <= acc + l || i === ln.segs - 1) return { p: add(p, mul(d, L - acc)), T: d };
+    p = add(p, mul(d, l)); acc += l;
+  }
+  return { p, T: ln.baseDir };
+}
+
+function siteWorld(site, isFloor, lp) { return isFloor ? add(site.worldOrigin, lp) : add(host.pos, qRotVec(host.quat, lp)); }
+function siteWorldDir(site, isFloor, ld) { return isFloor ? ld : qRotVec(host.quat, ld); }
+
+// ------------------------------------------------------------------ TRUE 3D compound rigid-body physics
+// ZERO upright-rail springs. Full 3D tumbling, corner bounces, overhanging centre-of-mass toppling,
+// AND real floor collision on BOTH the 8 box corners AND every growing stalk segment (including
+// growth-extrusion velocity, so downward / sideways eruptions physically catapult & vault the box).
+const STALK_STATIONS = [0.18, 0.36, 0.56, 0.78, 1.00];
+
+// Advance every stalk of a site; fire its per-stalk beats (each one punches through on its own, and
+// each one whip-cracks at full extension and flings what it was carrying off its tip).
+function stepLances(site, isFloor, dt) {
+  const age = clock - site.bornAt;
+  let siteGrow = 0;
+  for (const ln of site.lances) {
+    const g = organicGrowCurve((age - ln.delay) / ln.growDur);
+    ln.growRate = clamp((g - (ln.prevGrow || 0)) / Math.max(dt, 0.004), 0, 12.0);
+    ln.curGrow = g;
+    ln.prevGrow = g;
+    siteGrow += g;
+    if (!ln.burst && age >= ln.delay) {
+      ln.burst = true;
+      if (ln.idx > 0) {
+        const o = siteWorld(site, isFloor, ln.rootLocal), d = siteWorldDir(site, isFloor, ln.baseDir);
+        spawnStalkBurst(add(o, mul(d, 0.18)), d, site.seed + ln.idx * 17, isFloor);
+        kickCamera(o, d, 0.20);
+        audio.stalk(ln.idx);
+      }
+    }
+    if (!ln.cracked && g >= 0.985) {
+      ln.cracked = true;
+      const sp = localSpine(ln, 1.0, frac);
+      spawnTipFling(siteWorld(site, isFloor, sp.p), siteWorldDir(site, isFloor, sp.T), site.seed + ln.idx * 29);
+      audio.whip(ln.idx);
+    }
+  }
+  site.growAvg = siteGrow / site.lances.length;
+  return site.growAvg;
+}
+
+function stepHostPhysics(dt) {
+  if (dt <= 0) return;
+  const rec = recoilTarget;
+  const cyc = fractVal(clock * 0.90);
+  const beat = Math.exp(-Math.pow((cyc - 0.145) / 0.040, 2)) + 0.78 * Math.exp(-Math.pow((cyc - 0.295) / 0.036, 2));
+
+  // 1. Live compound mass, inertia & top-heavy centre of mass from the active growths
+  let totalGrow = 0;
+  let comAcc = [0, 0, 0];
+  for (const site of sites) {
+    const siteGrow = stepLances(site, false, dt);
+    totalGrow += siteGrow;
+    comAcc = add(comAcc, mul(site.localDir, siteGrow * 0.34));
+  }
+  const comLen = len(comAcc);
+  host.comLocal = comLen > 0.44 ? mul(comAcc, 0.44 / comLen) : comAcc;
+  host.invMass = 1.0 / (1.0 + 0.32 * totalGrow);
+  host.invInertia = 1.0 / (0.075 + 0.48 * totalGrow);
+
+  // 2. Dread, breakthrough impulse & sustained jet thrust
+  for (const site of sites) {
+    const age = clock - site.bornAt;
+
+    // DREAD: before anything is visible outside, the porcelain rattles against the floor
+    if (age < PRE && !reduceMotion) {
+      const k = age / PRE;
+      host.angVel = add(host.angVel, [(rnd() - 0.5) * 1.7 * k, (rnd() - 0.5) * 0.5 * k, (rnd() - 0.5) * 1.7 * k]);
+    }
+
+    if (!site.brokeThrough && age >= PRE) {
+      site.brokeThrough = true;
+      addFloorMark(host.pos[0], host.pos[2], 0.42, 0.85);
+
+      const worldDir = qRotVec(host.quat, site.localDir);
+      const worldExit = add(host.pos, qRotVec(host.quat, site.localPos));
+      const comWorld = add(host.pos, qRotVec(host.quat, host.comLocal));
+      const up = worldDir[1];
+
+      // Newton's third law, opposite the eruption vector
+      const blastMag = (6.8 + (1.0 - Math.abs(up)) * 2.8) * rec;
+      const blastVec = mul(worldDir, -blastMag);
+      host.vel[0] += blastVec[0];
+      host.vel[2] += blastVec[2];
+      if (up > 0.45) {
+        // Erupting skyward: the reaction drives the box DOWN. It is hammered into the floor and pinned
+        // under a tower twelve times its size.
+        host.vel[1] += blastVec[1] * 0.85;
+      } else {
+        const liftPop = (2.8 + Math.max(0, -up) * 3.6) * rec;
+        host.vel[1] += Math.max(liftPop, blastVec[1] + 2.2 * rec);
+      }
+
+      // Tumble torque from the off-centre root burst + organic asymmetry (calmer when pinned upright)
+      const calm = 1.0 - 0.86 * smoothstep(0.45, 0.92, up);
+      const R = mulberry32(site.seed * 7 + 13);
+      const asym = [(R() - 0.5) * 0.24, (R() - 0.5) * 0.24, (R() - 0.5) * 0.24];
+      const rKick = add(sub(worldExit, comWorld), asym);
+      const torqueKick = cross(rKick, mul(worldDir, -10.5 * rec * calm));
+      const tumbleChaos = [(R() - 0.5) * 7.5 * rec * calm, (R() - 0.5) * 8.5 * rec * calm, (R() - 0.5) * 7.5 * rec * calm];
+      host.angVel = add(host.angVel, add(mul(torqueKick, host.invInertia * 0.55), tumbleChaos));
+
+      const power = 1 + 0.4 * site.charge;
+      spawnRuptureSpray(worldExit, worldDir, site.seed, false, power);
+      kickCamera(worldExit, worldDir, 1.0);
+      audio.rupture('box', power);
+      rig.inkAt = clock + 0.085;
+    }
+
+    // Jet thrust follows the box's live orientation -> curved 3D arcs (or keeps it pinned)
+    if (age > PRE && age < PRE + 0.26 && rec > 0.05) {
+      const liveDir = qRotVec(host.quat, site.localDir);
+      host.vel = add(host.vel, mul(liveDir, -8.5 * rec * dt));
+    }
+
+    // Visceral BOOM-BOOM heart-pump throb shaking the battered porcelain box on every lub-dub!
+    if (age > 0.65 && rec > 0.05 && beat > 0.25) {
+      const worldDir = qRotVec(host.quat, site.localDir);
+      const rock = norm(cross(worldDir, [0.15, 1, 0.2]));
+      const side = Math.floor(clock * 0.90) % 2 === 0 ? 1 : -1;
+      host.angVel = add(host.angVel, mul(rock, side * beat * 1.15 * rec * dt));
+    }
+  }
+
+  // 2b. Floor-rooted eruptions: burst the floor open, heave slabs, and shock the box if it stands close
+  for (const fsite of floorSites) {
+    const age = clock - fsite.bornAt;
+    stepLances(fsite, true, dt);
+    if (!fsite.brokeThrough && age >= PRE) {
+      fsite.brokeThrough = true;
+      const power = 1 + 0.4 * fsite.charge;
+      spawnRuptureSpray(add(fsite.worldOrigin, [0, 0.06, 0]), fsite.localDir, fsite.seed, true, power);
+      spawnCraterSlabs(fsite.worldOrigin, fsite.seed);
+      kickCamera(fsite.worldOrigin, fsite.localDir, 1.0);
+      audio.rupture('floor', power);
+      rig.inkAt = clock + 0.085;
+
+      const toBox = sub(host.pos, fsite.worldOrigin);
+      const dBox = len(toBox);
+      if (dBox < 2.2 && rec > 0.05) {
+        const falloff = (1.0 - dBox / 2.2) * rec;
+        const pushDir = dBox > 0.05 ? norm([toBox[0], 0.65, toBox[2]]) : norm([0.4, 0.9, 0.2]);
+        host.vel = add(host.vel, mul(pushDir, 4.8 * falloff));
+        host.angVel = add(host.angVel, mul(cross([0, 1, 0], pushDir), 5.5 * falloff));
+      }
+    }
+  }
+
+  trailTimer += dt;
+
+  // 3. Substepped 3D compound rigid-body integration + sequential-impulse floor/wall solver
+  const SUBS = 8;
+  const sdt = dt / SUBS;
+  const GRAV = 13.8;
+
+  for (let step = 0; step < SUBS; step++) {
+    let comPos = add(host.pos, qRotVec(host.quat, host.comLocal));
+
+    host.vel[1] -= GRAV * sdt;
+    // Light air drag (no fake upright locking!)
+    host.vel = mul(host.vel, Math.exp(-0.28 * sdt));
+    host.angVel = mul(host.angVel, Math.exp(-0.75 * sdt));
+
+    // Cap extreme angular speed to keep integration rock-solid during crazy floor vaults
+    const wPre = len(host.angVel);
+    if (wPre > 18.0) host.angVel = mul(host.angVel, 18.0 / wPre);
+
+    comPos = add(comPos, mul(host.vel, sdt));
+    const wMag = len(host.angVel);
+    if (wMag > 1e-5) {
+      host.quat = qNorm(qMul(qFromAxisAngle(mul(host.angVel, 1 / wMag), wMag * sdt), host.quat));
+    }
+    host.pos = sub(comPos, qRotVec(host.quat, host.comLocal));
+
+    // Soft studio room walls so wild 3D launches bounce back into frame instead of vanishing forever
+    if (Math.abs(host.pos[0]) > 5.4) {
+      const s = Math.sign(host.pos[0]);
+      host.pos[0] = s * 5.4;
+      if (host.vel[0] * s > 0) host.vel[0] *= -0.48;
+      comPos = add(host.pos, qRotVec(host.quat, host.comLocal));
+    }
+    if (Math.abs(host.pos[2]) > 4.4) {
+      const s = Math.sign(host.pos[2]);
+      host.pos[2] = s * 4.4;
+      if (host.vel[2] * s > 0) host.vel[2] *= -0.48;
+      comPos = add(host.pos, qRotVec(host.quat, host.comLocal));
+    }
+
+    // Real 3D collision between floor-erupting stalks & the porcelain box (batting/launching the box on strike!)
+    if (floorSites.length > 0 && rec > 0.05) {
+      const boxR = CUBE_HALF * 1.24;
+      for (const fsite of floorSites) {
+        for (const ln of fsite.lances) {
+          const g = ln.curGrow || 0;
+          if (g < 0.04) continue;
+          const gRate = ln.growRate || 0;
+          for (let si = 0; si < STALK_STATIONS.length; si++) {
+            const u = STALK_STATIONS[si];
+            const s = u * g;
+            const sp = localSpine(ln, s, frac);
+            const pWorld = add(fsite.worldOrigin, sp.p);
+            const tubeR = ln.rad * (doubleHelix ? 1.18 : 1.0) * (1.0 - 0.72 * Math.pow(s, 1.35)) * 0.85;
+            const diff = sub(host.pos, pWorld);
+            const dist = len(diff);
+            const minD = boxR + tubeR;
+            if (dist < minD && dist > 1e-4) {
+              const n = mul(diff, 1 / dist);
+              const pen = minD - dist;
+              const hitPt = add(pWorld, mul(n, tubeR));
+              const rArm = sub(hitPt, comPos);
+              const vStalk = gRate > 0.05 ? mul(sp.T, u * ln.total * gRate * 0.85) : [0, 0, 0];
+              const vBoxPt = add(host.vel, cross(host.angVel, rArm));
+              const vRel = sub(vBoxPt, vStalk);
+              const vn = dot(vRel, n);
+              if (vn < 0) {
+                const rxn = cross(rArm, n);
+                const denom = host.invMass + dot(rxn, rxn) * host.invInertia;
+                const j = -(1.0 + 0.55) * vn / denom;
+                host.vel = add(host.vel, mul(n, j * host.invMass));
+                host.angVel = add(host.angVel, mul(rxn, j * host.invInertia * 0.85));
+                if (-vn > 2.2 && step === 0) {
+                  // a stalk batting the porcelain: chips fly, the lens takes the hit
+                  spawnImpactChips(hitPt, n, 9, fsite.seed + si * 31);
+                  kickCamera(hitPt, n, clamp(-vn * 0.05, 0.12, 0.5));
+                  audio.impact(-vn * 1.2, true);
+                }
+              }
+              comPos = add(comPos, mul(n, pen * 0.45));
+              host.pos = sub(comPos, qRotVec(host.quat, host.comLocal));
+            }
+          }
+        }
+      }
+    }
+
+    // Collect ALL floor contacts: 8 box corners + active growing stalk spine stations!
+    const contacts = [];
+    for (const cLocal of BOX_CORNERS) {
+      const pWorld = add(host.pos, qRotVec(host.quat, cLocal));
+      if (pWorld[1] < FLOOR_Y) {
+        contacts.push({
+          p: pWorld,
+          r: sub(pWorld, comPos),
+          pen: FLOOR_Y - pWorld[1],
+          vExtra: [0, 0, 0],
+          e: 0.42,
+          mu: 0.34,
+          accN: 0,
+          accTx: 0,
+          accTz: 0,
+          isBox: true,
+        });
+      }
+    }
+
+    for (const site of sites) {
+      for (const ln of site.lances) {
+        const g = ln.curGrow || 0;
+        if (g < 0.05) continue;
+        const gRate = ln.growRate || 0;
+        for (let si = 0; si < STALK_STATIONS.length; si++) {
+          const u = STALK_STATIONS[si];
+          const s = u * g;
+          const sp = localSpine(ln, s, frac);
+          const tubeR = ln.rad * (1.0 - 0.80 * Math.pow(s, 1.35)) * 0.72;
+          const pWorld = add(host.pos, qRotVec(host.quat, sp.p));
+          const pen = FLOOR_Y - (pWorld[1] - tubeR);
+          if (pen > 0) {
+            // Real outward extrusion velocity of the growing stalk against the solid floor -> pole-vaults box!
+            const vExtra = gRate > 0.05
+              ? qRotVec(host.quat, mul(sp.T, u * ln.total * gRate * 0.55))
+              : [0, 0, 0];
+            contacts.push({
+              p: [pWorld[0], FLOOR_Y, pWorld[2]],
+              r: sub([pWorld[0], pWorld[1] - tubeR, pWorld[2]], comPos),
+              pen,
+              vExtra,
+              e: 0.34,
+              mu: 0.44,
+              accN: 0,
+              accTx: 0,
+              accTz: 0,
+              isBox: false,
+            });
+          }
+        }
+      }
+    }
+
+    if (contacts.length > 0) {
+      // Precompute normal effective inverse mass per contact
+      for (const ct of contacts) {
+        const r = ct.r;
+        // rxn = cross(r, [0, 1, 0]) = [-r.z, 0, r.x]
+        ct.rxnX = -r[2];
+        ct.rxnZ = r[0];
+        ct.denomN = host.invMass + (ct.rxnX * ct.rxnX + ct.rxnZ * ct.rxnZ) * host.invInertia;
+      }
+
+      // 4 Gauss-Seidel sequential-impulse velocity iterations (accumulated impulse clamped >= 0)
+      let maxImpact = 0;
+      let impactPt = null;
+      for (let iter = 0; iter < 4; iter++) {
+        for (const ct of contacts) {
+          const r = ct.r;
+          const vRel = add(add(host.vel, cross(host.angVel, r)), ct.vExtra);
+          const vn = vRel[1];
+          const rest = (iter === 0 && vn < -0.65) ? ct.e : 0.0;
+          const djn = -(1.0 + rest) * vn / ct.denomN;
+          const oldN = ct.accN;
+          ct.accN = Math.max(0, oldN + djn);
+          const jn = ct.accN - oldN;
+
+          if (jn !== 0) {
+            host.vel[1] += jn * host.invMass;
+            host.angVel[0] += ct.rxnX * jn * host.invInertia;
+            host.angVel[2] += ct.rxnZ * jn * host.invInertia;
+            if (iter === 0 && -vn > maxImpact) { maxImpact = -vn; impactPt = ct; }
+          }
+
+          // 2D horizontal Coulomb friction along floor XZ plane
+          const vAfter = add(add(host.vel, cross(host.angVel, r)), ct.vExtra);
+          const vtX = vAfter[0], vtZ = vAfter[2];
+          const vtLen = Math.hypot(vtX, vtZ);
+          if (vtLen > 1e-4 && ct.accN > 0) {
+            const tx = vtX / vtLen, tz = vtZ / vtLen;
+            // rxt = cross(r, [tx, 0, tz]) = [-r.y * tz, r.z * tx - r.x * tz, r.y * tx]
+            const rx0 = -r[1] * tz, rx1 = r[2] * tx - r[0] * tz, rx2 = r[1] * tx;
+            const denomT = host.invMass + (rx0 * rx0 + rx1 * rx1 + rx2 * rx2) * host.invInertia;
+            let djt = -vtLen / denomT;
+            const maxF = ct.mu * ct.accN;
+            const newTx = ct.accTx + djt * tx;
+            const newTz = ct.accTz + djt * tz;
+            const newMag = Math.hypot(newTx, newTz);
+            const scale = newMag > maxF ? maxF / newMag : 1.0;
+            const fx = newTx * scale - ct.accTx;
+            const fz = newTz * scale - ct.accTz;
+            ct.accTx += fx;
+            ct.accTz += fz;
+
+            host.vel[0] += fx * host.invMass;
+            host.vel[2] += fz * host.invMass;
+            // Torque = cross(r, [fx, 0, fz])
+            host.angVel[0] += (-r[1] * fz) * host.invInertia;
+            host.angVel[1] += (r[2] * fx - r[0] * fz) * host.invInertia;
+            host.angVel[2] += (r[1] * fx) * host.invInertia;
+          }
+        }
+      }
+
+      // Split-impulse linear + angular positional projection so nothing EVER sinks into the floor!
+      const relax = 0.38 / Math.max(1.0, contacts.length * 0.35);
+      for (const ct of contacts) {
+        if (ct.pen > 0.0025) {
+          const lam = ((ct.pen - 0.0025) * relax) / ct.denomN;
+          comPos[1] += lam * host.invMass;
+          const dtx = ct.rxnX * lam * host.invInertia;
+          const dtz = ct.rxnZ * lam * host.invInertia;
+          const dMag = Math.hypot(dtx, dtz);
+          if (dMag > 1e-6) {
+            const clamped = Math.min(dMag, 0.14);
+            host.quat = qNorm(qMul(qFromAxisAngle([dtx / dMag, 0, dtz / dMag], clamped), host.quat));
+          }
+        }
+      }
+      host.pos = sub(comPos, qRotVec(host.quat, host.comLocal));
+
+      // Leave wet crimson impact splatter & skid tracks along the real 3D tumbling path!
+      // The box SLAMS: the floor cracks under it, porcelain chips off, the lens dips
+      if (step === 0 && impactPt && maxImpact > 4.2 && impactPt.isBox && clock - lastSlamAt > 0.22) {
+        lastSlamAt = clock;
+        const st = clamp(maxImpact / 9, 0.35, 1);
+        addCrater(impactPt.p[0], impactPt.p[2], 0.20 + 0.26 * st, 1, st, Math.floor(clock * 977));
+        spawnImpactChips([impactPt.p[0], FLOOR_Y + 0.02, impactPt.p[2]], [0, 1, 0], Math.round(3 + 7 * st), Math.floor(clock * 613));
+        kickCamera(impactPt.p, [0, 1, 0], 0.14 + 0.22 * st);
+        audio.impact(maxImpact, true);
+      } else if (step === 0 && impactPt && maxImpact > 3.0 && !impactPt.isBox && clock - lastSlamAt > 0.14) {
+        lastSlamAt = clock;
+        audio.impact(maxImpact, false);
+      }
+      if (step === 0 && sites.length > 0) {
+        if (maxImpact > 1.8 && impactPt) {
+          addFloorMark(impactPt.p[0], impactPt.p[2], impactPt.isBox ? 0.38 : 0.26, clamp(maxImpact * 0.22, 0.35, 0.90));
+        } else if (trailTimer > 0.045) {
+          const horizSpd = Math.hypot(host.vel[0], host.vel[2]);
+          if (horizSpd > 0.35 && host.pos[1] < FLOOR_Y + CUBE_HALF + 0.30) {
+            addFloorMark(host.pos[0], host.pos[2], 0.22, clamp(horizSpd * 0.14, 0.22, 0.65));
+            trailTimer = 0;
+          }
+        }
+      }
+
+      // Clean sleeping damp once the awkward toppled mass comes to rest
+      if (contacts.length >= 2 && len(host.vel) < 0.14 && len(host.angVel) < 0.22) {
+        host.vel = mul(host.vel, Math.exp(-9.0 * sdt));
+        host.angVel = mul(host.angVel, Math.exp(-10.0 * sdt));
+      }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ GLSL
+const COMMON = `
+const float PI = 3.14159265;
+const float FLOOR_Y = ${FLOOR_Y.toFixed(3)};
+const float PRE = ${PRE.toFixed(3)};
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec2 hash22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
+vec3 hash33(vec3 p3){ p3 = fract(p3 * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yxz + 33.33); return fract((p3.xxy + p3.yxx) * p3.zyx); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f);
+  return mix(mix(hash12(i), hash12(i+vec2(1,0)), u.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), u.x), u.y); }
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+`;
+
+// A real directional shadow map, parameterised in floor space: every caster is sheared along the sun
+// direction onto the floor plane and its height above the floor is the depth. One map then gives the
+// floor long contact-hardening shadows AND lets stalks / box / debris shadow each other.
+const SHADOW_COMMON = `
+uniform vec3 uSunDir;
+uniform vec4 uShadowRect;   // cx, cz, 1/half, hmax
+uniform vec3 uSpot;         // follow spot: x, z, radius
+`;
+const SHADOW_PROJECT = SHADOW_COMMON + `
+vec4 shadowClip(vec3 wp){
+  float h = wp.y - FLOOR_Y;
+  vec2 q = wp.xz - uSunDir.xz * (h / uSunDir.y);
+  return vec4((q - uShadowRect.xy) * uShadowRect.z, 1.0 - 2.0 * clamp(h / uShadowRect.w, 0.0, 1.0), 1.0);
+}`;
+const SHADOW_RECEIVE = SHADOW_COMMON + `
+uniform highp sampler2DShadow uShadowCmp;
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+vec3 shadowCoord(vec3 wp, float bias){
+  float h = wp.y - FLOOR_Y;
+  vec2 q = wp.xz - uSunDir.xz * (h / uSunDir.y);
+  return vec3((q - uShadowRect.xy) * uShadowRect.z * 0.5 + 0.5, 1.0 - clamp((h + bias) / uShadowRect.w, 0.0, 1.0));
+}
+float shadowPCF(vec3 wp, float bias, float radius){
+  vec3 sc = shadowCoord(wp, bias);
+  if (sc.x <= 0.0 || sc.x >= 1.0 || sc.y <= 0.0 || sc.y >= 1.0) return 1.0;
+  float rot = ign(gl_FragCoord.xy) * 6.2832;
+  float k = radius * uShadowRect.z * 0.5;
+  float lit = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float r = sqrt((float(i) + 0.5) / 5.0);
+    float a = float(i) * 2.39996 + rot;
+    lit += texture(uShadowCmp, vec3(sc.xy + vec2(cos(a), sin(a)) * r * k, sc.z));
+  }
+  return lit / 5.0;
+}`;
+const SHADOW_FS = `#version 300 es
+precision highp float;
+void main(){}`;
+
+// Studio floor: seamless with the backdrop, so the only things you ever see on it are consequences —
+// raking shadows, fractured craters, pooling blood, and the stain that keeps creeping after it's over.
+const FLOOR_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aXZ;
+uniform mat4 uVP;
+uniform float uFloorY;
+out vec3 vPos;
+void main(){
+  vec3 p = vec3(aXZ.x, uFloorY, aXZ.y);
+  vPos = p;
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+
+const FLOOR_FS = `#version 300 es
+precision highp float;
+in vec3 vPos;
+uniform float uPaper, uTime;
+uniform vec3 uBoxPos, uCam, uFocus;
+uniform vec4 uTrail[${MAX_TRAIL}];
+uniform int uTrailCount;
+uniform vec4 uCr[${MAX_CRATERS}];    // x, z, radius, age
+uniform vec4 uCrB[${MAX_CRATERS}];   // seed, kind (0 eruption / 1 slam), strength, -
+uniform int uCrCount;
+uniform vec4 uOmen;                  // x, z, strength, active-on-floor
+uniform highp sampler2D uShadowRaw;
+out vec4 outColor;
+${COMMON}
+${SHADOW_RECEIVE}
+
+float distSeg(vec2 p, vec2 a, vec2 b){
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+// Cellular fracture field: x = distance to nearest seed, y = exact distance to the nearest cell border
+vec2 voro2(vec2 x, out vec2 id, out vec2 edgeDir){
+  vec2 ip = floor(x), fp = fract(x);
+  float f1 = 8.0, f2 = 8.0; vec2 r1 = vec2(0.0), r2 = vec2(0.0); id = vec2(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 r = g + hash22(ip + g) - fp;
+    float d = dot(r, r);
+    if (d < f1) { f2 = f1; r2 = r1; f1 = d; r1 = r; id = ip + g; }
+    else if (d < f2) { f2 = d; r2 = r; }
+  }
+  edgeDir = normalize(r2 - r1 + vec2(1e-5));
+  return vec2(sqrt(f1), dot(0.5 * (r1 + r2), edgeDir));
+}
+
+// Percentage-closer soft shadows: razor-sharp where a stalk meets the floor, wide and soft where the
+// shadow of something six metres up finally lands.
+float floorShadow(vec3 wp, out float wide){
+  vec2 uv = (wp.xz - uShadowRect.xy) * uShadowRect.z * 0.5 + 0.5;
+  wide = 0.0;
+  if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return 1.0;
+  float rot = ign(gl_FragCoord.xy) * 6.2832;
+  float k = uShadowRect.z * 0.5;
+  float hb = 0.0, nb = 0.0;
+  for (int i = 0; i < 10; i++) {
+    float r = sqrt((float(i) + 0.5) / 10.0) * 0.34;
+    float a = float(i) * 2.39996 + rot;
+    float h = (1.0 - texture(uShadowRaw, uv + vec2(cos(a), sin(a)) * r * k).r) * uShadowRect.w;
+    if (h > 0.03) { hb += h; nb += 1.0; }
+  }
+  wide = nb / 10.0;
+  if (nb < 0.5) return 1.0;
+  hb /= nb;
+  float pr = clamp(hb * 0.052, 0.011, 0.32);
+  float ref = 1.0 - 0.02 / uShadowRect.w;
+  float lit = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float r = sqrt((float(i) + 0.5) / 24.0) * pr;
+    float a = float(i) * 2.39996 + rot;
+    lit += texture(uShadowCmp, vec3(uv + vec2(cos(a), sin(a)) * r * k, ref));
+  }
+  return lit / 24.0;
+}
+
+void main(){
+  vec2 p = vPos.xz;
+  float px = fwidth(p.x) + fwidth(p.y);
+  float dBox = length(p - uBoxPos.xz);
+  float boxHeight = max(0.0, uBoxPos.y - (FLOOR_Y + ${CUBE_HALF.toFixed(2)}));
+  float distF = length(p - uFocus.xz);
+  float horizonFade = smoothstep(15.0, 3.0, distF);
+
+  // PAPER: the floor is the page. VOID: one hard pool of light on a black floor.
+  float pool = smoothstep(uSpot.z * 1.09, uSpot.z * 0.15, length(p - uSpot.xy));
+  vec3 paperF = vec3(0.900, 0.890, 0.868);
+  vec3 voidF  = mix(vec3(0.020, 0.018, 0.020), vec3(0.165, 0.158, 0.160), pool * pool);
+  vec3 col = mix(voidF, paperF, uPaper);
+
+  float wide;
+  float lit = floorShadow(vPos, wide);
+  float shadowAmt = 1.0 - lit;
+  float ao = exp(-pow(dBox / 0.40, 2.4)) * exp(-boxHeight * 3.2) * 0.42;
+  float dark = clamp(shadowAmt + ao * (1.0 - shadowAmt), 0.0, 1.0);
+  vec3 shadowMul = mix(vec3(0.10, 0.09, 0.10), vec3(0.43, 0.42, 0.45), uPaper);
+  col *= mix(vec3(1.0), shadowMul, dark);
+  // faint arterial bounce bleeding into the penumbra around the growth
+  col *= mix(vec3(1.0), vec3(1.0, 0.90, 0.90), wide * (1.0 - shadowAmt) * 0.55);
+
+  // ---- wet bounce splatters & skid streaks along the box's real tumbling path
+  float mark = 0.0;
+  if (uTrailCount > 0) {
+    float n = vnoise(p * 7.5) * 0.45 + vnoise(p * 18.0) * 0.22;
+    for (int i = 0; i < ${MAX_TRAIL}; i++) {
+      if (i >= uTrailCount) break;
+      vec4 m = uTrail[i];
+      float d = length(p - m.xy);
+      float splat = exp(-pow(d / max(0.08, m.z), 2.1)) * (0.62 + n) * m.w;
+      mark = max(mark, splat * 0.52);
+      if (i > 0) {
+        vec4 prev = uTrail[i - 1];
+        float segLen = length(m.xy - prev.xy);
+        if (segLen > 0.05 && segLen < 2.2) {
+          float ds = distSeg(p, prev.xy, m.xy);
+          float skid = exp(-pow(ds / 0.14, 2.2)) * (0.48 + n * 0.75) * min(m.w, prev.w);
+          mark = max(mark, skid * 0.36);
+        }
+      }
+    }
+    mark = clamp(mark, 0.0, 0.72);
+    col = mix(col, mix(vec3(0.15, 0.008, 0.014), vec3(0.27, 0.055, 0.065), uPaper), mark);
+  }
+
+  // ---- fractured craters, pooling blood, and the thing that keeps spreading under the floor
+  float crackInk = 0.0, slab = 0.0, pit = 0.0, blood = 0.0, capil = 0.0, vein = 0.0, bruise = 0.0;
+  if (uCrCount > 0 || uOmen.w > 0.5) {
+    vec2 idF, dirF, idC, dirC;
+    vec2 vf = voro2(p * 6.5 + 13.7, idF, dirF);
+    vec2 warp = vec2(vnoise(p * 1.3 + 4.0), vnoise(p * 1.3 + 19.0)) - 0.5;
+    vec2 vc = voro2(p * 2.1 + warp * 0.9 + 3.1, idC, dirC);
+    float wF = px * 6.5, wC = px * 2.1;
+    float lineF = 1.0 - smoothstep(0.014, 0.022 + wF * 1.5, vf.y);
+    float lineC = 1.0 - smoothstep(0.004, 0.010 + wC * 1.6, vc.y);
+    float webC  = 1.0 - smoothstep(0.0, 0.12, vc.y);
+    float cellRnd = hash12(idF + 7.0);
+    vec2 sunXZ = normalize(uSunDir.xz);
+
+    for (int i = 0; i < ${MAX_CRATERS}; i++) {
+      if (i >= uCrCount) break;
+      vec4 c = uCr[i]; vec4 cb = uCrB[i];
+      vec2 dv = p - c.xy; float d = length(dv);
+      float R = c.z, age = c.w, st = cb.z;
+      if (d > R * 3.4 + 4.2) continue;
+      float n1 = vnoise(dv * 3.0 + cb.x);
+      float dread = smoothstep(0.0, PRE, age);
+      float brk = smoothstep(PRE, PRE + 0.04, age);
+      float creep = 1.0 - exp(-max(age - PRE, 0.0) / 22.0);
+
+      // heaved, tilted slabs around the wound
+      float zoneR = max(R * (0.36 * dread + 0.64 * brk) * (0.78 + 0.5 * n1), 1e-3);
+      float inZone = smoothstep(zoneR, zoneR * 0.80, d + (cellRnd - 0.5) * 0.10);
+      crackInk = max(crackInk, lineF * inZone * st);
+      float bevel = dot(dirF, sunXZ) * (1.0 - smoothstep(0.0, 0.11, vf.y));
+      slab += inZone * brk * st * ((cellRnd - 0.5) * 0.17 + bevel * 0.24);
+
+      // hairline fractures racing outward, then creeping for as long as you keep watching
+      float hairR = max(R * (0.95 * dread + 1.35 * brk) + 1.7 * creep * st, 1e-3);
+      float ang = atan(dv.y, dv.x);
+      float sect = smoothstep(0.30, 0.72, sin(ang * 3.0 + cb.x * 1.7 + n1 * 1.8) * 0.5 + 0.5 + (1.0 - d / max(hairR, 0.01)) * 0.45 - 0.22);
+      crackInk = max(crackInk, lineC * sect * smoothstep(hairR, hairR * 0.5, d) * st * 0.92);
+
+      if (cb.y < 0.5) {
+        pit = max(pit, brk * smoothstep(R * 0.44, R * 0.16, d + (n1 - 0.5) * 0.08));
+        // blood pools slowly out of the wound, with a hard liquid edge
+        float pr = R * (0.46 * brk + 1.30 * (1.0 - exp(-max(age - PRE, 0.0) / 7.5)));
+        float dw = d + (vnoise(dv * 2.3 + cb.x * 3.1) - 0.5) * 0.62 * pr + (vnoise(dv * 9.0 + cb.x) - 0.5) * 0.07;
+        blood = max(blood, brk * smoothstep(pr, pr - 0.03 - px, dw));
+        // ...and runs along the cracks ahead of the pool
+        capil = max(capil, brk * smoothstep(pr * 1.9 + 0.25, pr * 0.8, d));
+        // a vein-web bleeding through the floor, like ink through paper
+        float vr = max(R * 0.7 * brk + 3.2 * creep, 1e-3);
+        vein = max(vein, webC * brk * smoothstep(vr, vr * 0.30, d + (n1 - 0.5) * 0.6) * 0.85);
+      }
+      // the bruise that shows first
+      bruise = max(bruise, exp(-pow(d / (R * 0.95), 2.0)) * dread * (1.0 - 0.55 * brk) * st * (0.7 + 0.5 * n1));
+    }
+
+    // OMEN: wherever you point, something under the floor is already there
+    if (uOmen.w > 0.5) {
+      float d = length(p - uOmen.xy);
+      float r = 0.15 + 0.52 * uOmen.z;
+      float n = vnoise(p * 5.0 + uTime * 0.7);
+      bruise = max(bruise, exp(-pow(d / r, 2.0)) * uOmen.z * (0.65 + 0.6 * n));
+      crackInk = max(crackInk, lineF * smoothstep(r * 0.75, r * 0.15, d) * smoothstep(0.42, 1.0, uOmen.z));
+      vein = max(vein, webC * smoothstep(r * 1.9, r * 0.3, d) * uOmen.z * 0.6);
+    }
+  }
+
+  col *= 1.0 + slab;
+  col = mix(col, mix(vec3(0.085, 0.006, 0.012), vec3(0.46, 0.25, 0.27), uPaper), clamp(bruise * 0.62, 0.0, 1.0));
+  col = mix(col, mix(vec3(0.19, 0.008, 0.018), vec3(0.34, 0.045, 0.060), uPaper), clamp(vein * 0.58, 0.0, 1.0));
+  vec3 crackCol = mix(mix(vec3(0.0), vec3(0.060, 0.052, 0.058), uPaper), vec3(0.20, 0.008, 0.016), capil * 0.85);
+  col = mix(col, crackCol, clamp(crackInk, 0.0, 1.0));
+  col = mix(col, vec3(0.022, 0.003, 0.005), pit);
+  if (blood > 0.001) {
+    vec3 V = normalize(uCam - vPos);
+    vec3 Nw = normalize(vec3((vnoise(p * 13.0) - 0.5) * 0.07, 1.0, (vnoise(p * 13.0 + 9.0) - 0.5) * 0.07));
+    float fres = 0.04 + 0.96 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0);
+    vec3 Rf = reflect(-V, Nw);
+    float strip = smoothstep(0.90, 0.99, dot(normalize(Rf.xz), normalize(vec2(-0.55, -0.83)))) * smoothstep(0.05, 0.3, Rf.y);
+    vec3 envc = mix(vec3(0.020, 0.018, 0.022) + vec3(0.55) * strip * pool, vec3(0.62, 0.60, 0.59) + vec3(0.35) * strip, uPaper);
+    vec3 bcol = mix(vec3(0.074, 0.003, 0.007), envc, fres * 0.34);
+    bcol *= mix(vec3(1.0), shadowMul * 1.3, dark * 0.7);
+    col = mix(col, bcol, blood);
+  }
+
+  float cover = max(max(crackInk, pit), max(blood, max(vein * 0.7, bruise * 0.7)));
+  float baseA = mix(smoothstep(uSpot.z * 2.6, uSpot.z * 0.9, length(p - uSpot.xy)), horizonFade * 0.20, uPaper);
+  float floorAlpha = clamp(baseA + dark * 0.92 + mark * 0.96 + cover + abs(slab) * 3.0, 0.0, 1.0) * smoothstep(22.0, 10.0, distF);
+  col += (hash12(gl_FragCoord.xy) - 0.5) * mix(0.010, 0.014, uPaper);
+  outColor = vec4(col, floorAlpha);
+}`;
+
+// Deforming subdivided porcelain host box
+const CUBE_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+uniform mat4 uVP, uHostModel;
+uniform mat3 uHostNormal;
+uniform float uHalf, uSiteCount, uTime;
+uniform vec4 uSitesPos[${MAX_SITES}];
+uniform vec4 uSitesNrm[${MAX_SITES}];
+uniform vec4 uOmen;       // local xyz, strength
+uniform vec3 uOmenN;
+out vec3 vPos; out vec3 vN; out vec3 vLocal; out float vBulge; out float vCrater;
+${COMMON}
+
+vec3 deformLocal(vec3 lp, vec3 n, out float bulgeOut, out float craterOut){
+  vec3 outP = lp; bulgeOut = 0.0; craterOut = 0.0;
+  int sc = int(uSiteCount + 0.5);
+  float cycB = fract(uTime * 0.90);
+  float beat = exp(-pow((cycB - 0.145) / (cycB < 0.145 ? 0.020 : 0.060), 2.0))
+             + 0.78 * exp(-pow((cycB - 0.295) / (cycB < 0.295 ? 0.018 : 0.052), 2.0));
+  for (int i = 0; i < ${MAX_SITES}; i++) {
+    if (i >= sc) break;
+    vec3 sPos = uSitesPos[i].xyz;
+    float age = uSitesPos[i].w;
+    vec3 sN = uSitesNrm[i].xyz;
+    if (age <= 0.0) continue;
+    float d = length(lp - sPos);
+    float swell = smoothstep(0.0, PRE, age);
+    float broken = smoothstep(PRE, PRE + 0.05, age);
+    float dome = exp(-pow(d / 0.21, 2.0));
+    float ripNoise = 0.85 + 0.30 * vnoise(lp.xy * 18.0 + lp.yz * 18.0 + float(i) * 5.0);
+    float hole = exp(-pow(d / 0.095, 2.6)) * broken;
+    float disp = (dome * 0.150 * swell * swell * ripNoise * (1.0 + beat * 0.09)) - (hole * 0.14);
+    outP += sN * disp;
+    bulgeOut = max(bulgeOut, dome * swell);
+    craterOut = max(craterOut, hole);
+  }
+  // OMEN: the glaze bulges and trembles under your finger while you hold
+  if (uOmen.w > 0.001) {
+    float d = length(lp - uOmen.xyz);
+    float dome = exp(-pow(d / 0.19, 2.0));
+    float tremble = 1.0 + 0.22 * sin(uTime * 43.0) * uOmen.w;
+    outP += uOmenN * dome * 0.085 * uOmen.w * uOmen.w * tremble;
+    bulgeOut = max(bulgeOut, dome * uOmen.w * 0.7);
+  }
+  return outP;
+}
+
+void main(){
+  vec3 lp = aPos * uHalf;
+  float b, c;
+  vec3 dp = deformLocal(lp, aNrm, b, c);
+  vec3 ref = abs(aNrm.y) < 0.85 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+  vec3 t1 = normalize(cross(ref, aNrm)), t2 = cross(aNrm, t1);
+  float eps = 0.016, b1, c1, b2, c2;
+  vec3 d1 = deformLocal(lp + t1 * eps, aNrm, b1, c1) - dp;
+  vec3 d2 = deformLocal(lp + t2 * eps, aNrm, b2, c2) - dp;
+  vec3 locN = normalize(cross(d1, d2));
+  if (dot(locN, aNrm) < 0.0) locN = -locN;
+
+  vec4 wp = uHostModel * vec4(dp, 1.0);
+  vPos = wp.xyz; vN = normalize(uHostNormal * locN); vLocal = lp; vBulge = b; vCrater = c;
+  gl_Position = uVP * wp;
+}`;
+
+const CUBE_SHADOW_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+uniform mat4 uHostModel;
+uniform float uHalf;
+${COMMON}
+${SHADOW_PROJECT}
+void main(){ gl_Position = shadowClip((uHostModel * vec4(aPos * uHalf, 1.0)).xyz); }`;
+
+// Porcelain that fails like porcelain: hairline fractures race across the glaze, plates are blown out
+// of the shell (you can see into it), and a vein-web keeps spreading under the white long afterwards.
+const CUBE_FS = `#version 300 es
+precision highp float;
+in vec3 vPos; in vec3 vN; in vec3 vLocal; in float vBulge; in float vCrater;
+uniform vec3 uCam, uRimA;
+uniform float uPaper, uTime, uSiteCount, uInterior;
+uniform vec4 uSitesPos[${MAX_SITES}];
+uniform vec4 uOmen;
+uniform vec4 uBounce;     // world dir toward the growth, amount
+out vec4 outColor;
+${COMMON}
+${SHADOW_RECEIVE}
+
+vec2 voro3(vec3 x, out vec3 cellPt){
+  vec3 ip = floor(x), fp = fract(x);
+  float f1 = 8.0, f2 = 8.0; vec3 r1 = vec3(0.0), r2 = vec3(0.0); cellPt = vec3(0.0);
+  for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec3 g = vec3(float(i), float(j), float(k));
+    vec3 o = hash33(ip + g);
+    vec3 r = g + o - fp;
+    float d = dot(r, r);
+    if (d < f1) { f2 = f1; r2 = r1; f1 = d; r1 = r; cellPt = ip + g + o; }
+    else if (d < f2) { f2 = d; r2 = r; }
+  }
+  return vec2(sqrt(f1), dot(0.5 * (r1 + r2), normalize(r2 - r1 + vec3(1e-5))));
+}
+
+void main(){
+  vec3 V = normalize(uCam - vPos), N = normalize(vN);
+  float px = length(fwidth(vLocal));
+  float hgt = vPos.y - FLOOR_Y;
+  float pool = smoothstep(1.2, 0.30, length(vPos.xz - uSpot.xy) / (uSpot.z * max(0.3, 1.0 - hgt / 16.0)));
+  float keyAmt = mix(pool * 1.55, 0.95, uPaper);
+
+  if (uInterior > 0.5) {
+    // the raw wet cavity, seen through the broken shell
+    float n = vnoise(vLocal.xy * 30.0 + vLocal.z * 17.0);
+    float l = max(dot(-N, uSunDir), 0.0);
+    vec3 c = vec3(0.020, 0.0015, 0.003) * (0.5 + n) + vec3(0.16, 0.006, 0.010) * l * 0.5 * keyAmt;
+    outColor = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0);
+    return;
+  }
+
+  vec3 cellPt, cellP;
+  vec2 vf = voro3(vLocal * 14.0 + 2.7, cellPt);
+  cellPt = (cellPt - 2.7) / 14.0;
+  vec3 warp = (vec3(vnoise(vLocal.yz * 6.0), vnoise(vLocal.zx * 6.0 + 5.0), vnoise(vLocal.xy * 6.0 + 9.0)) - 0.5) * 0.5;
+  vec2 vp = voro3(vLocal * 4.6 + warp + 11.0, cellP);
+  float fineLine  = 1.0 - smoothstep(0.020, 0.034 + px * 14.0 * 1.3, vf.y);
+  float plateLine = 1.0 - smoothstep(0.004, 0.009 + px * 4.6 * 1.3, vp.y);
+  float veinWeb   = 1.0 - smoothstep(0.0, 0.17, vp.y);
+  float cellRnd = hash12(cellPt.xy * 91.0 + cellPt.z * 37.0);
+  float plateRnd = hash12(cellP.xy * 3.7 + cellP.z * 1.3);
+
+  float bruise = 0.0, stain = 0.0, crack = 0.0, vein = 0.0, hole = 0.0, loose = 0.0;
+  int sc = int(uSiteCount + 0.5);
+  float cycB = fract(uTime * 0.90);
+  float beat = exp(-pow((cycB - 0.145) / (cycB < 0.145 ? 0.020 : 0.060), 2.0))
+             + 0.78 * exp(-pow((cycB - 0.295) / (cycB < 0.295 ? 0.018 : 0.052), 2.0));
+  for (int i = 0; i < ${MAX_SITES}; i++) {
+    if (i >= sc) break;
+    vec3 sPos = uSitesPos[i].xyz; float age = uSitesPos[i].w;
+    if (age <= 0.0) continue;
+    float d = length(vLocal - sPos), dCell = length(cellPt - sPos);
+    float n = vnoise(vLocal.xy * 26.0 + vLocal.yz * 22.0 + float(i) * 7.0);
+    float dread = smoothstep(0.0, PRE, age);
+    float brk = smoothstep(PRE, PRE + 0.03, age);
+    float creep = 1.0 - exp(-max(age - PRE, 0.0) / 18.0);
+    float reach = 0.26 * dread + 0.24 * brk + 0.55 * creep;        // long plate fractures
+    crack = max(crack, plateLine * smoothstep(reach, reach * 0.5, d + (plateRnd - 0.5) * 0.16));
+    float crumble = 0.085 * dread + 0.075 * brk;                    // fine crazing right at the wound
+    crack = max(crack, fineLine * smoothstep(crumble + 0.07, crumble, dCell) * 0.9);
+    float holeR = 0.108 + 0.04 * (cellRnd - 0.5);
+    hole = max(hole, brk * step(dCell, holeR));
+    loose = max(loose, brk * smoothstep(0.36, 0.12, d));
+    bruise = max(bruise, exp(-pow(d / (0.10 + 0.12 * dread), 1.8)) * (0.7 + 0.5 * n) * dread * (1.0 - 0.5 * brk));
+    float vr = 0.20 * dread + 0.10 * brk + 0.80 * creep;
+    vein = max(vein, veinWeb * dread * smoothstep(vr, vr * 0.35, d + (n - 0.5) * 0.14));
+    float post = smoothstep(PRE, PRE + 0.42, age);
+    stain = max(stain, exp(-pow(d / mix(0.09, 0.25, post), 1.7)) * (0.65 + 0.55 * n) * post);
+  }
+  if (uOmen.w > 0.001) {
+    float d = length(vLocal - uOmen.xyz), dCell = length(cellPt - uOmen.xyz);
+    float n = vnoise(vLocal.xy * 21.0 + vLocal.yz * 17.0 + uTime * 0.9);
+    bruise = max(bruise, exp(-pow(d / (0.09 + 0.17 * uOmen.w), 1.8)) * uOmen.w * (0.7 + 0.5 * n));
+    vein = max(vein, veinWeb * uOmen.w * smoothstep(0.05 + 0.30 * uOmen.w, 0.02, d));
+    crack = max(crack, plateLine * smoothstep(0.42, 1.0, uOmen.w) * smoothstep(0.30 * uOmen.w, 0.05, d));
+    crack = max(crack, fineLine * smoothstep(0.6, 1.0, uOmen.w) * smoothstep(0.12, 0.05, dCell) * 0.8);
+  }
+  if (hole > 0.5) discard;
+
+  // loosened plates sit at slightly wrong angles
+  N = normalize(N + (hash33(cellP * 53.0 + 3.0) - 0.5) * 0.24 * loose);
+
+  float grain = (vnoise(vLocal.xy * 52.0 + vLocal.z * 25.0) - 0.5) * 0.02;
+  vec3 albedo = vec3(0.90, 0.885, 0.862) + grain;
+  albedo = mix(albedo, vec3(0.42, 0.17, 0.22), clamp(bruise * 0.72, 0.0, 1.0));
+  albedo = mix(albedo, vec3(0.27, 0.030, 0.052), clamp(vein * 0.80, 0.0, 1.0));
+  albedo = mix(albedo, vec3(0.085, 0.003, 0.007), clamp(stain * 0.92, 0.0, 1.0));
+  albedo = mix(albedo, vec3(0.018, 0.004, 0.006), clamp(crack * 0.94, 0.0, 1.0));
+
+  float sdw = shadowPCF(vPos + N * 0.025, 0.05, 0.03);
+  float NoL = max(dot(N, uSunDir), 0.0);
+  float hemi = 0.5 + 0.5 * N.y;
+  vec3 amb = mix(vec3(0.030, 0.029, 0.034), vec3(0.50, 0.495, 0.49), uPaper) * mix(0.62, 1.0, hemi);
+  vec3 diff = albedo * (amb + NoL * sdw * keyAmt * vec3(1.0, 0.98, 0.95));
+  // arterial bounce off the wet thing standing over it
+  float bw = max(dot(N, uBounce.xyz) * 0.6 + 0.4, 0.0);
+  diff += albedo * vec3(0.62, 0.02, 0.04) * uBounce.w * bw * bw * 0.7;
+  diff += vec3(0.28, 0.006, 0.010) * vBulge * (0.22 + 0.55 * beat) * (1.0 - vCrater * 0.6);
+
+  float NoV = max(dot(N, V), 0.04);
+  vec3 Hh = normalize(uSunDir + V);
+  float NoH = max(dot(N, Hh), 0.0);
+  float wet = clamp(stain + vBulge * 0.4, 0.0, 1.0);
+  float spec = (pow(NoH, 60.0) * 0.16 + pow(NoH, 220.0) * 1.6 * wet) * sdw * keyAmt;
+  vec3 rim = vec3(0.95, 0.94, 0.92) * pow(1.0 - NoV, 4.0) * mix(0.10, 0.12, uPaper);
+  outColor = vec4(pow(aces(diff + vec3(spec) + rim), vec3(1.0 / 2.2)), 1.0);
+}`;
+
+// Comically oversized grafted hollow spiral-cut shell (double helix around a real open bore)
+const shellVS = (shadowPass) => `#version 300 es
+${shadowPass ? '#define SHADOW_PASS' : ''}
+precision highp float;
+precision highp int;
+layout(location=0) in float aS;
+layout(location=1) in float aArc;
+layout(location=2) in float aWall;
+layout(location=3) in float aBevel;
+
+#define MAXK ${MAXK}
+uniform mat4 uVP, uHostModel;
+uniform mat3 uHostNormal;
+uniform int uSegs;
+uniform vec3 uDirs[MAXK];
+uniform float uLens[MAXK];
+uniform vec4 uPinches;
+uniform vec3 uOrigin, uBaseDir;
+uniform float uTotal, uRad, uBore, uTurns, uPhase, uSpin;
+uniform float uOvalA, uOvalB, uOvalRot, uSeed, uStalkSeed, uArcScale, uStrandPhase, uIsCore;
+uniform float uGrow, uFrac, uLoops;
+uniform float uTwitchAmp, uTwitchS, uTime, uAge, uGrowDur, uLureAmt;
+uniform vec3 uLure;
+
+out vec3 vPos; out vec3 vN; out vec3 vT; out vec2 vUV; out float vS;
+out float vWallSide; out float vThin; out float vSeed; out float vTorn; out float vPulse; out float vIsCore;
+${COMMON}
+${shadowPass ? SHADOW_PROJECT : ''}
+
+// Sharp asymmetric muscular waveform: snaps fast (rw), relaxes slower (fw) -> real heart "GA-GUNK!"
+float asymBeat(float cyc, float c, float rw, float fw){
+  float d = cyc - c;
+  if (d > 0.5) d -= 1.0;
+  if (d < -0.5) d += 1.0;
+  float w = d < 0.0 ? rw : fw;
+  return exp(-pow(d / w, 2.0));
+}
+
+// Returns vec2(inward muscular squeeze, outward blood-pressure surge) climbing root -> tip in BOOM-BOOM beats
+// followed by tense eerie stillness!
+vec2 musclePump(float s){
+  float ph = uTime * 0.90 - s * 0.58 + fract(uStalkSeed * 0.13) * 0.04;
+  float cyc = fract(ph);
+  // BOOM 1 (systolic ventricle clench -> hard hydraulic blood slam!)
+  float sq1 = asymBeat(cyc, 0.090, 0.030, 0.036);
+  float su1 = asymBeat(cyc, 0.148, 0.032, 0.072);
+  // BOOM 2 (secondary valve clench -> crisp second pump 165ms later!)
+  float sq2 = 0.72 * asymBeat(cyc, 0.250, 0.026, 0.032);
+  float su2 = 0.78 * asymBeat(cyc, 0.302, 0.028, 0.062);
+  // Eruption front bolus
+  float frontDist = abs(s - (uGrow - 0.08));
+  float growthBolus = (1.0 - smoothstep(0.88, 1.0, uGrow)) * exp(-pow(frontDist / 0.14, 2.0)) * 1.15;
+  return vec2(clamp(sq1 + sq2, 0.0, 1.15), clamp(su1 + su2 + growthBolus, 0.0, 1.45));
+}
+
+vec3 spineLocal(float s, out vec3 T){
+  float sw = s * uGrow;
+  vec2 mp = musclePump(sw);
+  // Global hydraulic blood-pressure state: SLUMPS heavy under gravity between beats, SNAPS RIGID on BOOM-BOOM!
+  float hydCyc = fract(uTime * 0.90 + fract(uStalkSeed * 0.13) * 0.04);
+  float hyd = clamp(asymBeat(hydCyc, 0.165, 0.024, 0.16) + 0.80 * asymBeat(hydCyc, 0.315, 0.022, 0.15), 0.0, 1.0);
+  float slump = (1.0 - hyd) * smoothstep(0.55, 1.35, uAge);
+
+  // Axial muscular peristalsis: clench compresses down, blood slam lunges rigid & tall!
+  float axialStretch = (1.0 - 0.055 * slump * sw) * (1.0 - 0.038 * mp.x + 0.056 * mp.y);
+  float L = clamp(s, 0.0, 1.0) * uTotal * uGrow * axialStretch;
+  vec3 p = uOrigin; float acc = 0.0; T = uBaseDir;
+  for (int i = 0; i < MAXK; i++) {
+    if (i >= uSegs) break;
+    vec3 d = normalize(mix(uBaseDir, uDirs[i], uFrac));
+    float l = uLens[i];
+    if (L <= acc + l || i == uSegs - 1) { T = d; p += d * (L - acc); break; }
+    p += d * l; acc += l;
+  }
+  vec3 refUp = abs(T.z) < 0.88 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  vec3 W0 = normalize(cross(T, refUp)), F0 = cross(W0, T);
+
+  // Sinuous organic muscle/tendon curvature — droops heavier during diastole, straightens taut under pressure!
+  float curveEnv = smoothstep(0.04, 0.24, sw) * (1.0 - 0.18 * sw);
+  float cW = sin(sw * 5.6 + uStalkSeed * 2.3) * 0.13 + sin(sw * 12.4 - uStalkSeed * 1.7) * 0.045;
+  float cF = cos(sw * 4.8 + uStalkSeed * 3.7) * 0.11 + cos(sw * 10.6 + uStalkSeed * 1.1) * 0.040;
+  p += (W0 * cW + F0 * cF) * (0.65 + 0.55 * uFrac) * curveEnv * (1.0 + 0.35 * slump);
+  // Visible heavy organic slump between beats -> jolts upright when blood pressure slams through!
+  p += (W0 * sin(uStalkSeed * 4.1) + F0 * cos(uStalkSeed * 3.3)) * (0.28 * slump * sw * sw);
+
+  // Visceral BOOM-BOOM hydraulic flex & tip-whip climbing all the way up the stalk!
+  float pumpEnv = smoothstep(0.05, 0.30, sw);
+  float flexK = (mp.y * 0.125 - mp.x * 0.068) * pumpEnv * (0.65 + 1.0 * sw);
+  p += (W0 * sin(sw * 6.5 + uStalkSeed * 2.0) + F0 * cos(sw * 5.8 - uStalkSeed * 1.5)) * flexK;
+
+  // rushing out: the tip corkscrews
+  float growing = 1.0 - smoothstep(0.75, 1.0, uGrow);
+  if (growing > 0.001) {
+    float tipCurl = pow(s, 2.4) * growing;
+    p += (W0 * sin(uAge * 13.0 + uStalkSeed * 4.0) * 0.14 + F0 * cos(uAge * 9.5 + uStalkSeed * 2.0) * 0.10) * (uTotal * 0.18 * tipCurl);
+  }
+  // WHIP: it hits full length and the whole stalk rings like a struck cable, then goes dead still
+  float tSettle = uAge - uGrowDur * 0.86;
+  if (tSettle > 0.0 && tSettle < 1.6) {
+    float env = exp(-tSettle * 5.6) * (1.0 - exp(-tSettle * 42.0)) * pow(sw, 1.6);
+    float ph = tSettle * 33.0 - sw * 7.5 + uStalkSeed * 2.0;
+    p += (W0 * sin(ph) + F0 * cos(ph * 0.83 + 1.0) * 0.7) * (uTotal * 0.030 * env);
+  }
+  // nerve spasm: everything beyond the kink flicks sideways
+  if (abs(uTwitchAmp) > 0.0005) {
+    p += (W0 * 0.8 + F0 * 0.6) * uTwitchAmp * 0.42 * smoothstep(uTwitchS - 0.12, uTwitchS + 0.25, sw) * (0.4 + sw);
+  }
+  // eerie quiet micro-sway between beats (subtle so the BOOM-BOOM contractions really pop!)
+  float alive = smoothstep(0.5, 1.4, uAge) * pow(sw, 1.6);
+  if (alive > 0.001) {
+    p += W0 * (sin(uTime * 0.62 + uStalkSeed * 3.0 + s * 2.6) * 0.022 * alive);
+    p += F0 * (sin(uTime * 0.41 + uStalkSeed * 5.0 + s * 1.9) * 0.016 * alive);
+  }
+  // AWARE: the tips lean, slowly, toward whatever is moving near them
+  if (uLureAmt > 0.001) {
+    vec3 tl = uLure - p; float dl = length(tl);
+    p += (tl / max(dl, 1e-3)) * min(dl, 2.2) * 0.17 * pow(sw, 2.6) * uLureAmt * smoothstep(0.7, 2.2, uAge);
+  }
+  return p;
+}
+
+float pinchFactor(float s){
+  float p = 0.0;
+  float ps[4]; ps[0] = uPinches.x; ps[1] = uPinches.y; ps[2] = uPinches.z; ps[3] = uPinches.w;
+  for (int i = 0; i < 4; i++) {
+    if (ps[i] < 0.0) continue;
+    float d = abs(s - ps[i]);
+    float w = mix(0.025, 0.046, hash12(vec2(float(i) + uSeed, 3.1)));
+    float k = clamp(1.0 - d / w, 0.0, 1.0);
+    p = max(p, k * k * (3.0 - 2.0 * k));
+  }
+  return p * uFrac;
+}
+
+float tearBite(float s, float side){
+  float b = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float hSide = hash12(vec2(fi * 4.7 + uSeed, 1.9)) < 0.5 ? -1.0 : 1.0;
+    if (hSide != side) continue;
+    float c = mix(0.14, 0.88, hash12(vec2(fi * 9.3, uSeed + 2.4)));
+    float w = mix(0.018, 0.052, hash12(vec2(fi * 3.1 + 7.0, uSeed)));
+    float dep = mix(0.32, 0.80, hash12(vec2(uSeed * 2.1, fi * 6.3 + 5.0)));
+    float d = abs(s - c) / w;
+    if (d < 1.0) b = max(b, dep * sqrt(max(0.0, 1.0 - d * d)) * (0.85 + 0.15 * sin(s * 220.0 + fi * 11.0)));
+  }
+  return b * uFrac;
+}
+
+void shellRadii(float sWorld, float sLocal, float arc, float pinch, vec2 mp, out float rOut, out float rIn, out float thin, out float torn){
+  // Pinches razor-tight out of the wound, then BALLOONS comically huge once clear
+  float squeeze = smoothstep(0.0, 0.13, sWorld) * smoothstep(0.0, 0.02, sLocal);
+  float balloon = mix(0.14, 1.24, pow(squeeze, 0.82));
+  float bodyTaper = pow(clamp(1.0 - sWorld * 0.40, 0.0, 1.0), 0.28);
+  float tipNeedle = smoothstep(1.0, 0.80, sLocal);
+  float mature = mix(0.68, 1.0, smoothstep(0.0, 0.52, uGrow));
+
+  // VISCERAL HEART-PUMP CONTRACTION -> VIOLENT EXPANSION (0.70x inward clench -> 1.38x blood slam!)
+  float clench = mp.x;
+  float surge  = mp.y;
+  float pulseSwell = (1.0 - 0.30 * clench) * (1.0 + 0.36 * surge);
+  float pulseThick = (1.0 - 0.18 * clench) * (1.0 + 0.34 * surge);
+
+  // Fleshy varicose knots & smooth biological muscle swelling centered cleanly around 1.0
+  float lump1 = vnoise(vec2(sWorld * 8.5 + uSeed * 1.7, arc * 1.4 + 2.3));
+  float lump2 = vnoise(vec2(sWorld * 19.0 - uSeed * 2.3, arc * 2.8 + 5.1));
+  float tumor = pow(smoothstep(0.56, 0.92, vnoise(vec2(sWorld * 6.0 + uSeed * 3.1, 1.4))), 1.5);
+  float organicSwell = (0.82 + 0.24 * lump1 + 0.09 * lump2 + 0.16 * tumor * uFrac)
+    * (1.0 + uFrac * 0.14 * sin(sWorld * 18.0 + uSeed * 2.0 + lump1 * 2.0));
+  float muscleCord = 1.0 + (0.055 + 0.065 * (clench + surge)) * sin(arc * 6.5 + lump1 * 3.5 + sWorld * 12.0);
+  float rings = 1.0 + 0.045 * sin(sWorld * 72.0 + uSeed * 5.0 + lump2 * 2.5);
+
+  float baseR = uRad * balloon * bodyTaper * mix(0.14, 1.0, tipNeedle) * organicSwell * pulseSwell * rings * mature;
+  baseR *= (1.0 - 0.72 * pinch);
+
+  float edgeDist = clamp(1.0 - abs(arc), 0.0, 1.0);
+  // Smooth rounded muscular dorsal ridge
+  float keel = (1.0 + (0.22 + 0.08 * lump2 + 0.08 * surge) * pow(edgeDist, 0.95)) * muscleCord;
+  float bevelDrop = 0.50 + 0.50 * smoothstep(0.0, 0.34, edgeDist);
+
+  float boreMix = clamp(uBore * (1.0 - 0.48 * pinch) * (1.0 - 0.12 * clench), 0.24, 0.72);
+  float wallThick = max(baseR * (1.0 - boreMix) * bevelDrop * pulseThick, 0.005 * smoothstep(0.0, 0.02, sLocal) * tipNeedle);
+  rIn  = baseR * boreMix * smoothstep(1.0, 0.90, sLocal);
+  rOut = (rIn + wallThick) * keel;
+
+  float endCap = smoothstep(0.0, 0.015, sLocal) * pow(clamp(1.0 - sLocal, 0.0, 1.0), 0.34);
+  rIn *= endCap; rOut *= endCap;
+  rOut = max(rOut, rIn + 0.003 * endCap);
+
+  torn = clamp(pinch * 0.85 + (1.0 - smoothstep(0.0, 0.30, edgeDist)) * 0.65 + tumor * 0.30, 0.0, 1.0);
+  thin = clamp((1.0 - smoothstep(0.0, 0.36, edgeDist)) * 0.72 + pinch * 0.58 + (1.0 - tipNeedle) * 0.55 + surge * 0.25, 0.0, 1.0);
+}
+
+vec3 evalLocal(float sLocal, float arc, float wall, out vec3 c, out vec3 T, out vec3 radDir, out float thin, out float torn, out float pulse){
+  float sWorld = sLocal * uGrow;
+  c = spineLocal(sLocal, T);
+  vec3 refUp = abs(T.z) < 0.88 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  vec3 W0 = normalize(cross(T, refUp)), F0 = cross(W0, T);
+  float co = cos(uOvalRot), so = sin(uOvalRot);
+  vec3 E1 = co * W0 + so * F0, E2 = -so * W0 + co * F0;
+
+  float pinch = pinchFactor(sWorld);
+  vec2 mp = musclePump(sWorld);
+  pulse = mp.y;
+  float twZone = exp(-pow((sWorld - uTwitchS) / 0.14, 2.0));
+  float twitchAng = uTwitchAmp * twZone;
+
+  // INNER LIVING ARTERIAL VESSEL: collapses thin between beats, then balloons into a HUGE wet red
+  // blood bolus climbing straight up inside the hollow double-helix cage on every BOOM-BOOM!
+  if (uIsCore > 0.5) {
+    float squeeze = smoothstep(0.0, 0.12, sWorld) * smoothstep(0.0, 0.02, sLocal);
+    float balloon = mix(0.16, 1.18, pow(squeeze, 0.82));
+    float bodyTaper = pow(clamp(1.0 - sWorld * 0.44, 0.0, 1.0), 0.32);
+    float tipNeedle = smoothstep(0.96, 0.72, sLocal);
+    float endCap = smoothstep(0.0, 0.02, sLocal) * pow(clamp(1.0 - sLocal, 0.0, 1.0), 0.38);
+
+    // 5.5x rounded fleshy bolus pump! Skinny shriveled vein (0.13) -> plump engorged blood bulb (0.76) bulging between the ribs!
+    float bolus = 0.13 * (1.0 - 0.36 * mp.x) + 0.64 * pow(clamp(mp.y, 0.0, 1.25), 0.95);
+    float phiC = arc * PI + uPhase + uSpin * sWorld * 3.5;
+    float cphC = cos(phiC), sphC = sin(phiC);
+    float veinRidge = 1.0 + (0.12 + 0.10 * mp.y) * sin(phiC * 5.0 + sWorld * 16.0 + uStalkSeed * 3.0)
+                    + 0.09 * (vnoise(vec2(sWorld * 14.0 + uStalkSeed, phiC * 1.5)) - 0.5);
+    float rCore = uRad * balloon * bodyTaper * tipNeedle * endCap * bolus * veinRidge * (1.0 - 0.38 * pinch);
+
+    vec3 radial = E1 * (cphC * mix(1.0, uOvalA, 0.35)) + E2 * (sphC * mix(1.0, uOvalB, 0.35));
+    radDir = normalize(radial + vec3(0.0, 0.0, 1e-6));
+    thin = clamp(0.45 + 0.55 * mp.y, 0.0, 1.0);
+    torn = 0.25;
+    return c + radial * rCore + E1 * (uTwitchAmp * twZone * 0.04);
+  }
+
+  float sSafe = max(sWorld, 1e-4);
+  float effTurns = uTurns * uLoops * 0.88;
+  // Shared organic pitch warp + helical muscle-wringing (clenches tight on squeeze, snaps open on blood slam!)
+  float pitchWarp = (vnoise(vec2(sWorld * 5.2, uStalkSeed * 1.3)) - 0.5) * 0.62 * uFrac;
+  float irregularTwist = uFrac * 0.54 * sin(effTurns * 2.0 * PI * sWorld + uStalkSeed * 3.0) + pitchWarp;
+  float unfurlTwist = (1.0 - uGrow) * 1.9 * pow(sLocal, 1.8) * uSpin;
+  float spiralAng = uPhase + uStrandPhase
+    + uSpin * (effTurns * 2.0 * PI * pow(sSafe, 0.92) + irregularTwist - mp.x * 0.40 + mp.y * 0.36)
+    + unfurlTwist + twitchAng + sin(uTime * 0.70 + sWorld * 4.0 + uStalkSeed) * 0.05;
+
+  float bL = tearBite(sWorld, -1.0), bR = tearBite(sWorld, 1.0);
+  float ragged = (vnoise(vec2(sWorld * 34.0, uSeed * 9.0 + arc * 2.0)) - 0.5) * 0.20 * uFrac;
+  // Muscle band narrows taut on inward clench, then flares wide as blood surges through!
+  float baseHalfArc = 1.72 * uArcScale * (1.0 - 0.14 * mp.x + 0.18 * mp.y) * (1.0 - 0.16 * sWorld) * (1.0 - 0.54 * pinch) * mix(0.84, 1.0, smoothstep(0.0, 0.05, sLocal));
+  float phi = spiralAng + (arc < 0.0 ? arc * baseHalfArc * max(0.16, 1.0 - bL) : arc * baseHalfArc * max(0.16, 1.0 - bR)) + ragged;
+
+  float cph = cos(phi), sph = sin(phi);
+  float orgCross = 1.0 + 0.07 * sin(phi * 2.0 + sWorld * 9.0 + uSeed);
+  float sharpCrest = 1.0 + 0.10 * pow(abs(cph), 2.0);
+  vec2 ell = vec2(cph * mix(1.0, uOvalA, 0.55) * sharpCrest * orgCross, sph * mix(1.0, uOvalB, 0.55) / orgCross);
+
+  float rOut, rIn;
+  shellRadii(sWorld, sLocal, arc, pinch, mp, rOut, rIn, thin, torn);
+  torn = clamp(torn + max(bL, bR) * 0.8, 0.0, 1.0);
+
+  float r = wall > 0.0 ? rOut : rIn;
+  vec3 offset = (E1 * ell.x + E2 * ell.y) * r + E1 * (uTwitchAmp * twZone * 0.05);
+  radDir = normalize((E1 * ell.x + E2 * ell.y) + vec3(0.0, 0.0, 1e-6));
+  return c + offset;
+}
+
+void main(){
+  float s = aS;
+  vec3 c, T, radDir; float thin, torn, pulse;
+  vec3 Pl = evalLocal(s, aArc, aWall, c, T, radDir, thin, torn, pulse);
+#ifdef SHADOW_PASS
+  gl_Position = shadowClip((uHostModel * vec4(Pl, 1.0)).xyz);
+#else
+  float es = 0.0028, ea = 0.045;
+  vec3 dc, dT, dR; float dt, dtr, dp;
+  vec3 dS = evalLocal(min(s + es, 1.0), aArc, aWall, dc, dT, dR, dt, dtr, dp)
+          - evalLocal(max(s - es, 0.0), aArc, aWall, dc, dT, dR, dt, dtr, dp);
+  vec3 dA = aBevel > 0.5
+    ? (evalLocal(s, aArc, 1.0, dc, dT, dR, dt, dtr, dp) - evalLocal(s, aArc, -1.0, dc, dT, dR, dt, dtr, dp))
+    : (evalLocal(s, min(aArc + ea, 1.0), aWall, dc, dT, dR, dt, dtr, dp) - evalLocal(s, max(aArc - ea, -1.0), aWall, dc, dT, dR, dt, dtr, dp));
+
+  vec3 nL = cross(dS, dA);
+  nL = dot(nL, nL) > 1e-16 ? normalize(nL) : (aWall >= 0.0 ? radDir : -radDir);
+  if (aBevel > 0.5) {
+    vec3 Pmid = evalLocal(s, aArc * 0.65, aWall, dc, dT, dR, dt, dtr, dp);
+    if (dot(nL, Pl - Pmid) < 0.0) nL = -nL;
+  } else if (dot(nL, radDir) * (aWall >= 0.0 ? 1.0 : -1.0) < 0.0) {
+    nL = -nL;
+  }
+
+  vec4 wp = uHostModel * vec4(Pl, 1.0);
+  vPos = wp.xyz; vN = normalize(uHostNormal * nL);
+  vT = normalize(uHostNormal * normalize(dS + vec3(0.0, 1e-6, 0.0)));
+  vUV = vec2(s * uGrow, aArc); vS = s * uGrow;
+  vWallSide = aBevel > 0.5 ? 0.0 : aWall;
+  vThin = clamp(thin + aBevel * 0.55, 0.0, 1.0);
+  vSeed = uSeed; vTorn = torn; vPulse = pulse; vIsCore = uIsCore;
+  gl_Position = uVP * wp;
+#endif
+}`;
+
+const FIL_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+uniform mat4 uVP;
+out vec3 vPos; out vec3 vN; out vec3 vT; out vec2 vUV; out float vS; out float vWallSide; out float vThin; out float vSeed; out float vTorn; out float vPulse; out float vIsCore;
+void main(){
+  vPos = aPos; vN = normalize(aNrm); vT = vec3(0.0, 1.0, 0.0); vUV = vec2(0.5, 0.0);
+  vS = 0.5; vWallSide = 0.0; vThin = 0.95; vSeed = 3.0; vTorn = 0.85; vPulse = 0.45; vIsCore = 0.0;
+  gl_Position = uVP * vec4(aPos, 1.0);
+}`;
+
+const particleVS = (shadowPass) => `#version 300 es
+${shadowPass ? '#define SHADOW_PASS' : ''}
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in vec4 iPosW;
+layout(location=3) in vec4 iAxisL;
+layout(location=4) in vec4 iExtra;
+uniform mat4 uVP;
+out vec3 vPos; out vec3 vN; out vec3 vT; out vec2 vUV; out float vS; out float vWallSide; out float vThin; out float vSeed; out float vTorn; out float vPulse; out float vIsCore;
+${shadowPass ? COMMON + SHADOW_PROJECT : ''}
+void main(){
+  vec3 Y = normalize(iAxisL.xyz + vec3(1e-5, 0.0, 0.0));
+  vec3 ref = abs(Y.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  vec3 X = normalize(cross(Y, ref)), Z = cross(X, Y);
+  float c = cos(iExtra.x), s = sin(iExtra.x);
+  vec3 X2 = c * X + s * Z, Z2 = -s * X + c * Z;
+  float w = max(iPosW.w * iExtra.y, 1e-6), l = max(iAxisL.w * iExtra.y, 1e-6);
+  vec3 P = iPosW.xyz + X2 * aPos.x * w + Y * aPos.y * l + Z2 * aPos.z * w;
+#ifdef SHADOW_PASS
+  gl_Position = shadowClip(P);
+#else
+  vPos = P;
+  vN = normalize(X2 * aNrm.x / w + Y * aNrm.y / l + Z2 * aNrm.z / w);
+  vT = Y; vUV = vec2(aPos.y, aPos.x); vS = aPos.y * 0.5 + 0.5;
+  vWallSide = iExtra.w > 0.5 ? 2.0 : 1.0;
+  vThin = iExtra.z; vSeed = 7.0; vTorn = 0.4; vPulse = 0.25; vIsCore = 0.0;
+  gl_Position = uVP * vec4(P, 1.0);
+#endif
+}`;
+
+// INK, NOT CANDY. The flesh has almost no albedo: it is a wet black organ. Everything you read comes
+// from the cold studio glints in its coat, the raw flayed lining of the bore, veins that pulse dull
+// arterial red, and the key light bleeding crimson through thin torn tissue from behind.
+const SURFACE_FS = `#version 300 es
+precision highp float;
+in vec3 vPos; in vec3 vN; in vec3 vT; in vec2 vUV; in float vS; in float vWallSide; in float vThin; in float vSeed; in float vTorn; in float vPulse; in float vIsCore;
+uniform vec3 uCam;
+uniform float uPaper, uEnvRot, uStriate;
+uniform vec3 uRimA, uRimB;
+out vec4 outColor;
+${COMMON}
+${SHADOW_RECEIVE}
+
+vec3 rotY(vec3 d, float a){ float c = cos(a), s = sin(a); return vec3(c*d.x + s*d.z, d.y, -s*d.x + c*d.z); }
+float band(float a, float c, float w){ float d = abs(mod(a - c + PI, 2.0*PI) - PI); return smoothstep(w, w * 0.42, d); }
+
+vec3 envMap(vec3 d){
+  d = rotY(d, uEnvRot);
+  float up = d.y, az = atan(d.x, d.z);
+  vec3 darkBase  = mix(vec3(0.004, 0.001, 0.002), vec3(0.016, 0.004, 0.006), smoothstep(-0.5, 0.9, up));
+  vec3 paperBase = mix(vec3(0.030, 0.022, 0.023), vec3(0.20,  0.19,  0.185), smoothstep(-0.6, 0.85, up));
+  vec3 col = mix(darkBase, paperBase, uPaper);
+  float ceilSlit = smoothstep(0.76, 0.85, up) * (1.0 - smoothstep(0.18, 0.30, abs(d.x)));
+  float coldL    = band(az, -1.25, 0.075) * smoothstep(-0.4, 0.0, up) * (1.0 - smoothstep(0.6, 0.82, up));
+  float coldR    = band(az,  1.65, 0.055) * smoothstep(-0.5,-0.1, up) * (1.0 - smoothstep(0.55, 0.8, up));
+  float rimBack  = band(az, -2.55, 0.055) * smoothstep(-0.2, 0.1, up) * (1.0 - smoothstep(0.72, 0.9, up));
+  float needle   = band(az,  0.34, 0.026) * smoothstep(-0.5,-0.2, up) * (1.0 - smoothstep(0.45, 0.65, up));
+  col += vec3(0.95, 0.94, 0.93) * ceilSlit * 3.8 + vec3(0.88, 0.91, 0.95) * coldL * 3.4;
+  col += vec3(0.92, 0.88, 0.89) * coldR * 2.4 + vec3(0.95, 0.90, 0.90) * rimBack * 5.2 + vec3(1.0, 0.97, 0.97) * needle * 3.0;
+  return col;
+}
+float D_GGX(float NoH, float a){ float a2 = a*a; float d = NoH*NoH*(a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+float V_Smith(float NoV, float NoL, float a){ float a2 = a*a;
+  return 0.5 / max(NoL * sqrt(NoV*NoV*(1.0 - a2) + a2) + NoV * sqrt(NoL*NoL*(1.0 - a2) + a2), 1e-5); }
+
+void main(){
+  vec3 V = normalize(uCam - vPos), N0 = normalize(vN);
+  if (dot(N0, V) < 0.0) N0 = -N0;
+  float hgt = vPos.y - FLOOR_Y;
+  // VOID: one cone of light. Whatever reaches out of it is only a wet edge in the dark.
+  float pool = smoothstep(1.2, 0.30, length(vPos.xz - uSpot.xy) / (uSpot.z * max(0.3, 1.0 - hgt / 16.0)));
+  float keyAmt = mix(pool * 1.3, 1.0, uPaper);
+  float sdw = shadowPCF(vPos + N0 * 0.035, 0.07, 0.035);
+
+  if (vWallSide > 1.5) {
+    // porcelain / floor splinters
+    float NoL = max(dot(N0, uSunDir), 0.0);
+    vec3 amb = mix(vec3(0.030, 0.029, 0.034), vec3(0.42, 0.41, 0.40), uPaper) * (0.6 + 0.4 * N0.y);
+    vec3 c = vec3(0.89, 0.875, 0.85) * (amb + NoL * sdw * keyAmt * 0.95);
+    outColor = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0);
+    return;
+  }
+
+  vec3 T = vT - N0 * dot(vT, N0); T = dot(T, T) > 1e-8 ? normalize(T) : normalize(vT);
+  vec3 W = normalize(cross(N0, T));
+
+  float u = vUV.y, s = vS * 10.0;
+  float warp = vnoise(vec2(u * 3.5, s * 1.4 + vSeed)) * 3.4;
+  float vein1 = pow(clamp(1.0 - abs(sin(u * 10.5 + warp + sin(s * 2.6 + vSeed) * 1.1)), 0.0, 1.0), 6.0);
+  float vein2 = pow(clamp(1.0 - abs(sin(u * 27.0 - warp * 1.6 + s * 3.5)), 0.0, 1.0), 8.0);
+  float veins = clamp(vein1 * 0.85 + vein2 * 0.45, 0.0, 1.0);
+
+  float ph1 = u * 16.0 + warp * 1.4 + sin(s * 3.6 + vSeed);
+  float ph2 = u * 48.0 + vnoise(vec2(u * 12.0 + vSeed, s * 2.5)) * 7.0;
+  float aa1 = 1.0 / (1.0 + fwidth(ph1) * 1.3), aa2 = 1.0 / (1.0 + fwidth(ph2) * 1.3);
+  float cell = (vnoise(vec2(u * 22.0, s * 30.0 + vSeed)) - 0.5) * (0.06 + 0.09 * vTorn);
+  // Veins physically bulge higher out of the wet skin as blood surges through!
+  float bump = (sin(ph1) * 0.085 * aa1 + sin(ph2) * 0.032 * aa2 + (veins - 0.14) * (0.18 + 0.24 * vPulse) + cell) * uStriate;
+  vec3 N  = normalize(N0 + W * bump), Nc = normalize(N0 + W * bump * 0.18);
+
+  float isInner = smoothstep(-0.2, -0.75, vWallSide);
+  float isEdge  = 1.0 - smoothstep(0.0, 0.45, abs(vWallSide));
+  float cavityAO = mix(1.0, 0.34, isInner);
+
+  float NoV = max(dot(N, V), 0.04), NoV0 = max(dot(Nc, V), 0.04);
+  vec3 R = reflect(-V, N);
+  vec3 envA = envMap(normalize(R - T * 0.14)) * 0.18 + envMap(R) * 0.36 + envMap(normalize(R + T * 0.14)) * 0.18;
+
+  float voidLift = mix(1.18, 1.0, uPaper);
+  float pGlow = clamp(vPulse, 0.0, 1.8);
+  vec3 F0m = mix(vec3(0.026, 0.006, 0.008), vec3(0.018, 0.002, 0.003), isInner);
+  F0m = mix(F0m, vec3(0.22, 0.010, 0.015), clamp(isEdge * 0.55 + vTorn * 0.25 + veins * (0.20 + 0.45 * pGlow), 0.0, 1.0));
+  vec3 Fm = mix(F0m, vec3(0.45, 0.07, 0.09), pow(1.0 - NoV, 4.5) * 0.42) * voidLift;
+
+  // Wet stretched membrane gleams tighter over each surging blood bolus
+  float coatRough = mix(0.028, 0.015, clamp(pGlow, 0.0, 1.0));
+  float Fc = (0.042 + 0.48 * pow(1.0 - NoV0, 4.2)) * mix(1.0, 0.48, isInner) * (1.0 + 0.18 * clamp(pGlow, 0.0, 1.0));
+  vec3 coat = envMap(reflect(-V, Nc)) * Fc * cavityAO;
+
+  vec3 specM = vec3(0.0), specC = vec3(0.0);
+  vec3 Ls[3]; vec3 Lc[3];
+  Ls[0] = uSunDir; Lc[0] = vec3(2.6, 2.5, 2.4) * sdw * keyAmt;
+  Ls[1] = uRimA;   Lc[1] = vec3(2.6, 2.3, 2.3);
+  Ls[2] = uRimB;   Lc[2] = vec3(1.5, 1.65, 1.9);
+  for (int i = 0; i < 3; i++) {
+    vec3 L = Ls[i], H = normalize(L + V);
+    float NoL = max(dot(N, L), 0.0), NoH = max(dot(N, H), 0.0);
+    specM += D_GGX(NoH, mix(0.22, 0.11, isEdge)) * V_Smith(NoV, NoL, 0.22) * NoL * Lc[i] * Fm;
+    float NoLc = max(dot(Nc, L), 0.0), NoHc = max(dot(Nc, H), 0.0);
+    specC += D_GGX(NoHc, coatRough) * V_Smith(NoV0, NoLc, coatRough) * NoLc * Lc[i] * Fc;
+  }
+
+  vec3 deep = vec3(0.0022, 0.0004, 0.0007), midc = vec3(0.024, 0.0014, 0.0024) * voidLift, rawc = vec3(0.68, 0.010, 0.018) * voidLift;
+  float wrapK = clamp((dot(N, uSunDir) + 0.40) / 1.40, 0.0, 1.0);
+  float keyVis = mix(0.30, 1.0, sdw) * keyAmt;
+  vec3 core = mix(deep, midc, wrapK * wrapK * keyVis) * cavityAO;
+  // the flayed wet lining of the bore — flushes wet arterial crimson on every pump!
+  core += vec3(0.14 + 0.42 * pGlow, 0.004, 0.008) * voidLift * isInner * (0.25 + 0.75 * wrapK) * keyVis;
+  // key light bleeding through thin torn tissue from behind
+  float back = pow(clamp(dot(-V, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 2.0);
+  float thinK = clamp(vThin * 0.50 + isEdge * 0.55 + vTorn * 0.20, 0.0, 1.0);
+  core += rawc * thinK * thinK * (0.03 + 0.75 * back) * keyVis;
+  // OBVIOUS PUMPING BLOOD:
+  // - Outer obsidian double-helix cage stays cold, near-black coagulated ink (with stretched crimson veins on surge)
+  // - Inner living arterial core (vIsCore > 0.5) is wet translucent arterial blood that ENGORGES bright ruby-red
+  //   with dark surface capillaries as each BOOM-BOOM blood bolus climbs through the open spiral windows!
+  float pFlush = pow(clamp(pGlow, 0.0, 1.35), 1.35);
+  if (vIsCore > 0.5) {
+    float rimOrg = pow(1.0 - NoV0, 2.2);
+    vec3 bloodDark = vec3(0.085, 0.002, 0.005) * voidLift;
+    vec3 bloodHot  = vec3(0.92, 0.014, 0.022) * voidLift;
+    vec3 orgCore = mix(bloodDark, bloodHot, clamp(0.18 + 0.85 * pFlush, 0.0, 1.0) * (0.45 + 0.55 * wrapK));
+    // Dark capillary web stretching over the swollen red blood bolus
+    orgCore *= (1.0 - veins * 0.52);
+    // Hot translucent backlit glow on the engorged membrane
+    orgCore += vec3(0.75, 0.015, 0.020) * voidLift * pFlush * (0.30 + 0.70 * back + 0.45 * rimOrg);
+    core = orgCore * keyVis + bloodDark * 0.35;
+  } else {
+    core += vec3(0.72, 0.012, 0.018) * voidLift * veins * (0.015 + 0.85 * pFlush) * mix(1.0, 0.55, isInner);
+    core += vec3(0.14, 0.002, 0.005) * voidLift * pFlush * (0.25 + 0.75 * thinK) * mix(0.50, 1.0, cavityAO);
+    core += midc * pow(1.0 - NoV0, 2.5) * (0.32 + 0.34 * pFlush) * cavityAO;
+  }
+
+  vec3 col = (core + (envA * Fm * 0.80 + specM) * cavityAO) * (1.0 - Fc * 0.72) + coat * 0.9 + specC * cavityAO;
+  outColor = vec4(pow(aces(col * 1.03), vec3(1.0 / 2.2)), 1.0);
+}`;
+
+const BG_VS = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+const BG_FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform float uPaper;
+out vec4 outColor;
+${COMMON}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes, asp = vec2(uRes.x / uRes.y, 1.0);
+  vec2 p = (uv * 2.0 - 1.0) * asp;
+  float r = length(p * vec2(0.75, 1.0) - vec2(0.0, 0.05));
+  vec3 paperC = mix(vec3(0.934, 0.926, 0.905), vec3(0.864, 0.854, 0.834), smoothstep(0.3, 2.0, r));
+  vec3 voidC  = mix(vec3(0.030, 0.027, 0.029), vec3(0.010, 0.008, 0.010), smoothstep(0.0, 1.8, r));
+  vec3 c = mix(voidC, paperC, uPaper);
+  c += (hash12(gl_FragCoord.xy) - 0.5) * mix(0.014, 0.022, uPaper);
+  outColor = vec4(c, 1.0);
+}`;
+
+// Lens: the breath before (the frame closes in), the blow itself (a few frames of radial smear from
+// the wound — air being displaced, not a shake), and the single held INK frame at peak violence: for
+// ~70ms the picture is the manga page it came from.
+const POST_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform vec2 uRes, uPunchC;
+uniform float uPunch, uDread, uFlash, uInk, uPaper, uTime;
+out vec4 outColor;
+${COMMON}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 col;
+  if (uPunch > 0.004) {
+    vec2 d = uv - uPunchC;
+    float j = hash12(gl_FragCoord.xy + fract(uTime) * 61.0);
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 10; i++) {
+      float t = (float(i) + j) / 10.0;
+      acc += texture(uScene, uv - d * t * uPunch * 0.13).rgb;
+    }
+    col = acc / 10.0;
+  } else {
+    col = texture(uScene, uv).rgb;
+  }
+  if (uInk > 0.001) {
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    float redness = clamp((col.r - max(col.g, col.b)) * 3.0, 0.0, 1.0);
+    float lo = mix(0.10, 0.50, uPaper), hi = mix(0.22, 0.70, uPaper);
+    float tone = smoothstep(lo, hi, luma) * (1.0 - redness * uPaper);
+    vec3 inkc = mix(vec3(0.030, 0.024, 0.028), mix(vec3(0.90, 0.88, 0.87), vec3(0.972, 0.965, 0.948), uPaper), tone);
+    col = mix(col, inkc, uInk);
+  }
+  col *= 1.0 + uFlash * mix(0.22, 0.045, uPaper);
+  vec2 p = (uv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+  float vg = smoothstep(0.30, 1.05, length(p));
+  col *= 1.0 - vg * (mix(0.42, 0.085, uPaper) + uDread * mix(0.45, 0.30, uPaper));
+  col += (hash12(gl_FragCoord.xy + fract(uTime * 7.13) * 113.0) - 0.5) * 0.012;
+  outColor = vec4(col, 1.0);
+}`;
+
+// ------------------------------------------------------------------ GL setup & meshes
+let gl = null, G = null;
+
+function showFallback(msg) { fallback.hidden = false; fallback.textContent = msg; canvas.style.visibility = 'hidden'; }
+function compile(type, src) {
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'shader compile failed');
+  return sh;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link failed');
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), u = {};
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(p, i), name = info.name.replace(/\[0\]$/, '');
+    u[name] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+
+function buildFloorMesh() {
+  const S = 18.0;
+  const verts = new Float32Array([-S, -S, S, -S, S, S, -S, -S, S, S, -S, S]);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+  gl.bindVertexArray(null);
+  return { vao, count: 6 };
+}
+
+function buildSubdividedCube(N) {
+  const faces = [
+    { n: [ 1, 0, 0], u: [0, 1, 0], v: [0, 0, 1] },
+    { n: [-1, 0, 0], u: [0, 1, 0], v: [0, 0,-1] },
+    { n: [ 0, 1, 0], u: [0, 0, 1], v: [1, 0, 0] },
+    { n: [ 0,-1, 0], u: [0, 0,-1], v: [1, 0, 0] },
+    { n: [ 0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },
+    { n: [ 0, 0,-1], u: [-1,0, 0], v: [0, 1, 0] },
+  ];
+  const verts = [], idx = [];
+  let baseV = 0;
+  for (const f of faces) {
+    for (let j = 0; j <= N; j++) {
+      const sv = -1 + (2 * j) / N;
+      for (let i = 0; i <= N; i++) {
+        const su = -1 + (2 * i) / N;
+        const p = add(f.n, add(mul(f.u, su), mul(f.v, sv)));
+        verts.push(p[0], p[1], p[2], f.n[0], f.n[1], f.n[2]);
+      }
+    }
+    const row = N + 1;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const a = baseV + j * row + i, b = a + 1, c = a + row, d = c + 1;
+      idx.push(a, b, d, a, d, c);
+    }
+    baseV += row * row;
+  }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { vao, count: idx.length };
+}
+
+function buildHollowShellMesh() {
+  const ringProfile = [], strips = [];
+  const o0 = ringProfile.length;
+  for (let j = 0; j <= ARC_SEGS; j++) ringProfile.push([-1 + (2 * j) / ARC_SEGS, 1.0, 0.0]);
+  strips.push([o0, ARC_SEGS]);
+  const l0 = ringProfile.length; ringProfile.push([1.0, 1.0, 1.0], [1.0, -1.0, 1.0]); strips.push([l0, 1]);
+  const i0 = ringProfile.length;
+  for (let j = 0; j <= ARC_SEGS; j++) ringProfile.push([1 - (2 * j) / ARC_SEGS, -1.0, 0.0]);
+  strips.push([i0, ARC_SEGS]);
+  const t0 = ringProfile.length; ringProfile.push([-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0]); strips.push([t0, 1]);
+
+  const VPR = ringProfile.length;
+  const data = new Float32Array((RINGS + 1) * VPR * 4);
+  let o = 0;
+  for (let i = 0; i <= RINGS; i++) {
+    const s = i / RINGS;
+    for (let v = 0; v < VPR; v++) {
+      const p = ringProfile[v];
+      data[o++] = s; data[o++] = p[0]; data[o++] = p[1]; data[o++] = p[2];
+    }
+  }
+  let qCount = 0; for (const [, segs] of strips) qCount += segs;
+  const idx = new Uint32Array(RINGS * qCount * 6);
+  let k = 0;
+  for (let i = 0; i < RINGS; i++) {
+    const r0 = i * VPR, r1 = (i + 1) * VPR;
+    for (const [start, segs] of strips) for (let j = 0; j < segs; j++) {
+      const a = r0 + start + j, b = a + 1, c = r1 + start + j, d = c + 1;
+      idx[k++] = a; idx[k++] = b; idx[k++] = d; idx[k++] = a; idx[k++] = d; idx[k++] = c;
+    }
+  }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 16, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 4);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 16, 8);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, 12);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { vao, count: idx.length };
+}
+
+// Lightweight closed arterial vessel running up the hollow center bore of every stalk!
+// Swells 6x into a wet glistening crimson blood-bolus on every BOOM-BOOM heartbeat!
+function buildCoreTubeMesh() {
+  const CRINGS = 160, CSEG = 10;
+  const VPR = CSEG + 1;
+  const data = new Float32Array((CRINGS + 1) * VPR * 4);
+  let o = 0;
+  for (let i = 0; i <= CRINGS; i++) {
+    const s = i / CRINGS;
+    for (let j = 0; j <= CSEG; j++) {
+      const arc = -1 + (2 * j) / CSEG;
+      data[o++] = s; data[o++] = arc; data[o++] = 1.0; data[o++] = 0.0;
+    }
+  }
+  const idx = new Uint32Array(CRINGS * CSEG * 6);
+  let k = 0;
+  for (let i = 0; i < CRINGS; i++) {
+    const r0 = i * VPR, r1 = (i + 1) * VPR;
+    for (let j = 0; j < CSEG; j++) {
+      const a = r0 + j, b = a + 1, c = r1 + j, d = c + 1;
+      idx[k++] = a; idx[k++] = b; idx[k++] = d; idx[k++] = a; idx[k++] = d; idx[k++] = c;
+    }
+  }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 16, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 4);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 16, 8);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, 12);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { vao, count: idx.length };
+}
+
+function buildFilamentBuffer() {
+  const MAX_FIL = 260;
+  const maxVerts = MAX_FIL * FIL_SEGS * 6;
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, maxVerts * 24, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+  gl.bindVertexArray(null);
+  return { vao, vb, cpu: new Float32Array(maxVerts * 6), vertCount: 0, maxVerts };
+}
+
+function shardGeometry() {
+  const tip = [0, 1, 0], tail = [0, -0.62, 0];
+  const ring = [[1, -0.1, 0], [0.1, -0.15, 0.28], [-0.72, -0.25, 0], [-0.1, -0.12, -0.26]];
+  const tris = [];
+  for (let i = 0; i < 4; i++) { const a = ring[i], b = ring[(i + 1) % 4]; tris.push([tip, a, b], [tail, b, a]); }
+  const out = [];
+  for (const [a, b, c] of tris) {
+    let n = norm(cross(sub(b, a), sub(c, a)));
+    if (dot(n, mul(add(add(a, b), c), 1 / 3)) < 0) n = mul(n, -1);
+    for (const p of [a, b, c]) out.push(...p, ...n);
+  }
+  return { data: new Float32Array(out), count: tris.length * 3, indexed: false };
+}
+function dropGeometry() {
+  const SEG = 12, RINGN = 10, pos = [], idx = [];
+  for (let j = 0; j <= RINGN; j++) {
+    const th = j / RINGN * PI, y = Math.cos(th), r = Math.sin(th) * Math.pow(Math.cos(th / 2) * 0.45 + 0.55, 1.7);
+    for (let i = 0; i <= SEG; i++) { const ph = i / SEG * 2 * PI; pos.push([r * Math.cos(ph), y, r * Math.sin(ph)]); }
+  }
+  const nrm = pos.map(() => [0, 0, 0]);
+  for (let j = 0; j < RINGN; j++) for (let i = 0; i < SEG; i++) {
+    const a = j * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]];
+    const n = cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]));
+    for (const v of [a, b, c]) nrm[v] = add(nrm[v], n);
+  }
+  const out = [];
+  pos.forEach((p, i) => {
+    let n = len(nrm[i]) < 1e-9 ? norm(p) : norm(nrm[i]);
+    if (dot(n, p) < 0) n = mul(n, -1);
+    out.push(...p, ...n);
+  });
+  return { data: new Float32Array(out), index: new Uint16Array(idx), count: idx.length, indexed: true };
+}
+function particleVAO(geo) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, geo.data, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+  if (geo.indexed) { const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.index, gl.STATIC_DRAW); }
+  const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst); gl.bufferData(gl.ARRAY_BUFFER, MAX_PARTICLES * 48, gl.DYNAMIC_DRAW);
+  for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(2 + i, 1); }
+  gl.bindVertexArray(null);
+  return { vao, inst, count: geo.count, indexed: geo.indexed, cpu: new Float32Array(MAX_PARTICLES * 12), n: 0 };
+}
+
+
+function buildShadowTarget() {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+  gl.drawBuffers([gl.NONE]);
+  gl.readBuffer(gl.NONE);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('shadow framebuffer incomplete');
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+
+  // The same depth texture is read two ways: hardware-filtered compare (soft PCF) and raw (blocker search)
+  const sCmp = gl.createSampler();
+  gl.samplerParameteri(sCmp, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.samplerParameteri(sCmp, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.samplerParameteri(sCmp, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.samplerParameteri(sCmp, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.samplerParameteri(sCmp, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  gl.samplerParameteri(sCmp, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+  const sRaw = gl.createSampler();
+  gl.samplerParameteri(sRaw, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.samplerParameteri(sRaw, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.samplerParameteri(sRaw, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.samplerParameteri(sRaw, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.samplerParameteri(sRaw, gl.TEXTURE_COMPARE_MODE, gl.NONE);
+  return { tex, fbo, sCmp, sRaw };
+}
+
+// Multisampled scene target -> resolved texture -> lens pass. If the device refuses, we draw straight
+// to the canvas and simply lose the lens effects.
+function ensureSceneTarget() {
+  if (G.rt && G.rt.w === W && G.rt.h === H) return G.rt.ok;
+  if (G.rt && G.rt.ok) {
+    gl.deleteFramebuffer(G.rt.msFbo); gl.deleteFramebuffer(G.rt.resFbo);
+    gl.deleteRenderbuffer(G.rt.rbC); gl.deleteRenderbuffer(G.rt.rbD); gl.deleteTexture(G.rt.tex);
+  }
+  const rt = { w: W, h: H, ok: false };
+  G.rt = rt;
+  try {
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0);
+    rt.rbC = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rt.rbC);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, W, H);
+    rt.rbD = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rt.rbD);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, W, H);
+    rt.msFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt.msFbo);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rt.rbC);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rt.rbD);
+    const okMs = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+
+    rt.tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    rt.resFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt.resFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rt.tex, 0);
+    const okRes = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    rt.ok = okMs && okRes;
+  } catch (err) {
+    console.warn('scene target unavailable, drawing direct', err);
+    rt.ok = false;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+  return rt.ok;
+}
+
+function initGL() {
+  gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, premultipliedAlpha: false, powerPreference: 'high-performance' });
+  if (!gl) { showFallback('This study needs WebGL2, which this browser or sandbox does not provide.'); return false; }
+  try {
+    G = {
+      shell: program(shellVS(false), SURFACE_FS),
+      shellShadow: program(shellVS(true), SHADOW_FS),
+      cube: program(CUBE_VS, CUBE_FS),
+      cubeShadow: program(CUBE_SHADOW_VS, SHADOW_FS),
+      floor: program(FLOOR_VS, FLOOR_FS),
+      fil: program(FIL_VS, SURFACE_FS),
+      particle: program(particleVS(false), SURFACE_FS),
+      particleShadow: program(particleVS(true), SHADOW_FS),
+      bg: program(BG_VS, BG_FS),
+      post: program(BG_VS, POST_FS),
+      mesh: buildHollowShellMesh(),
+      coreMesh: buildCoreTubeMesh(),
+      cubeMesh: buildSubdividedCube(22),
+      floorMesh: buildFloorMesh(),
+      filBuf: buildFilamentBuffer(),
+      shards: particleVAO(shardGeometry()),
+      drops: particleVAO(dropGeometry()),
+      bgVao: gl.createVertexArray(),
+      shadow: buildShadowTarget(),
+      rt: null,
+    };
+    // Fixed texture units: 0 = resolved scene, 3 = shadow (compare), 4 = shadow (raw)
+    for (const pr of [G.shell, G.cube, G.floor, G.fil, G.particle]) {
+      gl.useProgram(pr.p);
+      if (pr.u.uShadowCmp) gl.uniform1i(pr.u.uShadowCmp, 3);
+      if (pr.u.uShadowRaw) gl.uniform1i(pr.u.uShadowRaw, 4);
+    }
+    gl.useProgram(G.post.p);
+    gl.uniform1i(G.post.u.uScene, 0);
+    gl.useProgram(null);
+  } catch (err) {
+    console.error(err);
+    showFallback('WebGL2 shader setup failed on this device.');
+    return false;
+  }
+  fallback.hidden = true; canvas.style.visibility = '';
+  return true;
+}
+
+
+// ------------------------------------------------------------------ debris: splinters, arterial drops, ink slivers, aerosol
+// Four materials, four behaviours. Splinters are heavy: they tumble, clatter and come to rest lying flat.
+// Drops stretch in flight and flatten into stains that stay. Slivers are the long black streaks of the
+// manga page — fast, straight, gone. Aerosol hangs in the air for seconds after everything else is still.
+function pushParticle(p) {
+  p.bornAt = clock;
+  if (particles.length >= MAX_PARTICLES) {
+    const k = particles.findIndex((q) => q.kind !== 'slab');
+    particles.splice(k < 0 ? 0 : k, 1);
+  }
+  particles.push(p);
+}
+
+function spawnRuptureSpray(worldPos, worldN, seed, isFloor, power) {
+  const R = mulberry32(seed + 409), r = (a, b) => a + (b - a) * R();
+  const rv = () => [R() - 0.5, R() - 0.5, R() - 0.5];
+  const pw = power || 1;
+
+  const chips = Math.round((isFloor ? 30 : 26) * pw);
+  for (let i = 0; i < chips; i++) {
+    const dir = norm(add(mul(worldN, r(0.35, 1.3)), mul(rv(), 1.7)));
+    if (isFloor && dir[1] < 0.1) dir[1] = Math.abs(dir[1]) + 0.1;
+    const l = r(0.024, isFloor ? 0.085 : 0.07);
+    pushParticle({
+      kind: 'chip', shard: true, matType: 1,
+      pos: add(worldPos, mul(dir, 0.05)), vel: mul(dir, r(1.4, 6.8) * pw),
+      w: l * r(0.4, 0.8), l,
+      axis: norm(rv()), spinAxis: norm(rv()), spin: r(-22, 22), roll: r(0, 6.28), rollV: r(-16, 16),
+      drag: r(0.5, 1.2), thin: 0.3, grav: 9.4,
+    });
+  }
+  const drops = Math.round(46 * pw);
+  for (let i = 0; i < drops; i++) {
+    const dir = norm(add(mul(worldN, r(0.6, 1.6)), mul(rv(), 1.4)));
+    const l = r(0.011, 0.034);
+    pushParticle({
+      kind: 'drop', shard: false, matType: 0,
+      pos: add(worldPos, mul(dir, 0.05)), vel: mul(dir, r(1.5, 8.5) * pw),
+      w: l * 0.62, l,
+      axis: dir, spinAxis: [0, 1, 0], spin: 0, roll: 0, rollV: 0,
+      drag: r(0.9, 2.2), thin: 0.8, grav: 7.4,
+    });
+  }
+  const slivers = Math.round(18 * pw);
+  for (let i = 0; i < slivers; i++) {
+    const dir = norm(add(mul(worldN, r(1.2, 2.4)), mul(rv(), 1.0)));
+    pushParticle({
+      kind: 'sliver', shard: true, matType: 0,
+      pos: add(worldPos, mul(dir, r(0.1, 0.6))), vel: mul(dir, r(7, 16) * pw),
+      w: r(0.006, 0.013), l: r(0.10, 0.36),
+      axis: dir, spinAxis: norm(rv()), spin: r(-2, 2), roll: r(0, 6.28), rollV: r(-4, 4),
+      drag: r(2.2, 3.4), thin: 0.6, grav: 4.2,
+    });
+  }
+  const mist = Math.round(56 * pw);
+  for (let i = 0; i < mist; i++) {
+    const dir = norm(add(mul(worldN, r(0.5, 1.5)), mul(rv(), 2.0)));
+    const w = r(0.005, 0.011);
+    pushParticle({
+      kind: 'mist', shard: false, matType: 0,
+      pos: add(worldPos, mul(dir, 0.06)), vel: mul(dir, r(2, 9.5) * pw),
+      w, l: w,
+      axis: dir, spinAxis: [0, 1, 0], spin: 0, roll: 0, rollV: 0,
+      drag: r(3.4, 6.5), thin: 0.9, grav: 2.6, life: r(1.1, 2.6),
+    });
+  }
+}
+
+// Each later stalk punches through on its own
+function spawnStalkBurst(worldPos, worldN, seed, isFloor) {
+  const R = mulberry32(seed + 77), r = (a, b) => a + (b - a) * R();
+  const rv = () => [R() - 0.5, R() - 0.5, R() - 0.5];
+  for (let i = 0; i < 8; i++) {
+    const dir = norm(add(mul(worldN, r(0.4, 1.2)), mul(rv(), 1.6)));
+    if (isFloor && dir[1] < 0.1) dir[1] = Math.abs(dir[1]) + 0.1;
+    const l = r(0.02, 0.06);
+    pushParticle({ kind: 'chip', shard: true, matType: 1, pos: add(worldPos, mul(dir, 0.04)), vel: mul(dir, r(1.2, 5.0)),
+      w: l * r(0.4, 0.8), l, axis: norm(rv()), spinAxis: norm(rv()), spin: r(-20, 20), roll: r(0, 6.28), rollV: r(-14, 14),
+      drag: r(0.5, 1.2), thin: 0.3, grav: 9.4 });
+  }
+  for (let i = 0; i < 14; i++) {
+    const dir = norm(add(mul(worldN, r(0.7, 1.6)), mul(rv(), 1.2)));
+    const l = r(0.010, 0.028);
+    pushParticle({ kind: 'drop', shard: false, matType: 0, pos: add(worldPos, mul(dir, 0.04)), vel: mul(dir, r(1.5, 7.0)),
+      w: l * 0.62, l, axis: dir, spinAxis: [0, 1, 0], spin: 0, roll: 0, rollV: 0, drag: r(0.9, 2.2), thin: 0.8, grav: 7.4 });
+  }
+  for (let i = 0; i < 5; i++) {
+    const dir = norm(add(mul(worldN, r(1.4, 2.4)), mul(rv(), 0.8)));
+    pushParticle({ kind: 'sliver', shard: true, matType: 0, pos: add(worldPos, mul(dir, r(0.1, 0.4))), vel: mul(dir, r(7, 14)),
+      w: r(0.006, 0.012), l: r(0.10, 0.30), axis: dir, spinAxis: norm(rv()), spin: r(-2, 2), roll: r(0, 6.28), rollV: r(-4, 4),
+      drag: r(2.2, 3.4), thin: 0.6, grav: 4.2 });
+  }
+  for (let i = 0; i < 12; i++) {
+    const dir = norm(add(mul(worldN, r(0.5, 1.4)), mul(rv(), 2.0)));
+    const w = r(0.005, 0.010);
+    pushParticle({ kind: 'mist', shard: false, matType: 0, pos: add(worldPos, mul(dir, 0.05)), vel: mul(dir, r(2, 8)),
+      w, l: w, axis: dir, spinAxis: [0, 1, 0], spin: 0, roll: 0, rollV: 0, drag: r(3.4, 6.5), thin: 0.9, grav: 2.6, life: r(1.4, 3.0) });
+  }
+}
+
+// The whip-crack: at full extension the tip flings off what it was carrying
+function spawnTipFling(tip, T, seed) {
+  const R = mulberry32(seed + 5), r = (a, b) => a + (b - a) * R();
+  const rv = () => [R() - 0.5, R() - 0.5, R() - 0.5];
+  for (let i = 0; i < 9; i++) {
+    const dir = norm(add(mul(T, r(1.0, 2.0)), mul(rv(), 0.9)));
+    const l = r(0.010, 0.026);
+    pushParticle({ kind: 'drop', shard: false, matType: 0, pos: add(tip, mul(dir, 0.03)), vel: mul(dir, r(3.0, 9.0)),
+      w: l * 0.62, l, axis: dir, spinAxis: [0, 1, 0], spin: 0, roll: 0, rollV: 0, drag: r(1.0, 2.0), thin: 0.8, grav: 7.4 });
+  }
+  for (let i = 0; i < 9; i++) {
+    const dir = norm(add(mul(T, r(0.6, 1.6)), mul(rv(), 1.6)));
+    const w = r(0.004, 0.009);
+    pushParticle({ kind: 'mist', shard: false, matType: 0, pos: add(tip, mul(dir, 0.03)), vel: mul(dir, r(1.5, 6.0)),
+      w, l: w, axis: dir, spinAxis: [0, 1, 0], spin: 0, roll: 0, rollV: 0, drag: r(3.2, 6.0), thin: 0.9, grav: 2.6, life: r(1.2, 2.8) });
+  }
+}
+
+// Porcelain chipped off wherever the box (or a stalk striking it) hits hard
+function spawnImpactChips(pt, n, count, seed) {
+  const R = mulberry32(seed + 911), r = (a, b) => a + (b - a) * R();
+  const rv = () => [R() - 0.5, R() - 0.5, R() - 0.5];
+  for (let i = 0; i < count; i++) {
+    const dir = norm(add(mul(n, r(0.5, 1.2)), mul(rv(), 1.8)));
+    if (dir[1] < 0.05) dir[1] = Math.abs(dir[1]) + 0.05;
+    const l = r(0.016, 0.046);
+    pushParticle({ kind: 'chip', shard: true, matType: 1, pos: add(pt, mul(dir, 0.03)), vel: mul(dir, r(0.8, 3.6)),
+      w: l * r(0.4, 0.8), l, axis: norm(rv()), spinAxis: norm(rv()), spin: r(-20, 20), roll: r(0, 6.28), rollV: r(-14, 14),
+      drag: r(0.6, 1.3), thin: 0.3, grav: 9.4 });
+  }
+}
+
+// Aftermath: it drips. Each drop falls at real gravity, lands, and stays.
+function spawnDrip(pos) {
+  const l = 0.016 + rnd() * 0.018;
+  pushParticle({ kind: 'drop', drip: true, shard: false, matType: 0, pos, vel: [0, -0.25, 0],
+    w: l * 0.62, l, axis: [0, -1, 0], spinAxis: [0, 1, 0], spin: 0, roll: 0, rollV: 0, drag: 0.05, thin: 0.8, grav: 9.8 });
+}
+
+// The floor does not open politely: a ring of real slabs is heaved up and out around the wound
+function spawnCraterSlabs(origin, seed) {
+  const R = mulberry32(seed + 313), r = (a, b) => a + (b - a) * R();
+  const n = 12;
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * 2 * PI + r(-0.22, 0.22);
+    const rr = r(0.27, 0.56);
+    const out = [Math.cos(ang), 0, Math.sin(ang)];
+    const l = r(0.09, 0.23);
+    pushParticle({
+      kind: 'slab', shard: true, matType: 1, rest: true,
+      pos: [origin[0] + out[0] * rr, FLOOR_Y + l * r(0.05, 0.28), origin[2] + out[2] * rr],
+      vel: [0, 0, 0],
+      w: l * r(0.55, 0.95), l,
+      axis: norm(add(mul(out, r(0.5, 1.3)), [0, r(0.45, 1.0), 0])),
+      spinAxis: [0, 1, 0], spin: 0, roll: r(0, 6.28), rollV: 0, drag: 1, thin: 0.3, grav: 0,
+    });
+  }
+}
+
+function stepParticles(dt) {
+  if (dt <= 0) return;
+  let clatter = 0;
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    if (p.life !== undefined && clock - p.bornAt > p.life) { particles.splice(i, 1); continue; }
+    if (p.rest) continue;
+    const k = Math.exp(-p.drag * dt);
+    p.vel[0] *= k; p.vel[2] *= k;
+    p.vel[1] = p.vel[1] * k - p.grav * dt;
+    p.pos[0] += p.vel[0] * dt; p.pos[1] += p.vel[1] * dt; p.pos[2] += p.vel[2] * dt;
+
+    const floorH = FLOOR_Y + (p.shard ? p.w * 0.16 : 0.003);
+    if (p.pos[1] < floorH) {
+      p.pos[1] = floorH;
+      if (!p.shard) {
+        // wet landing: flattens into a stain and stays there
+        if (p.kind === 'mist' && rnd() < 0.45) { particles.splice(i, 1); continue; }
+        p.rest = true; p.splat = true; p.life = undefined;
+        p.axis = [0, 1, 0];
+        p.sw = p.w * (1.7 + rnd() * 1.7);
+        p.sl = Math.max(0.0022, p.w * 0.13);
+        p.pos[1] = FLOOR_Y + p.sl + 0.0012;
+        if (p.drip) audio.drip();
+        continue;
+      }
+      if (p.vel[1] < -0.9) {
+        if (p.kind === 'chip') clatter = Math.max(clatter, -p.vel[1]);
+        p.vel[1] *= -0.3; p.vel[0] *= 0.7; p.vel[2] *= 0.7;
+        p.spin *= 0.6; p.rollV *= 0.6;
+      } else {
+        // comes to rest lying flat
+        p.rest = true; p.vel = [0, 0, 0];
+        p.axis = norm([p.axis[0], 0.03, p.axis[2] + 1e-4]);
+        p.roll = PI / 2;
+        p.pos[1] = FLOOR_Y + p.w * 0.14 + 0.002;
+        continue;
+      }
+    }
+    if (p.shard) {
+      p.spin *= k; p.rollV *= k;
+      p.axis = norm(rotAxis(p.axis, p.spinAxis, p.spin * dt));
+      p.roll += p.rollV * dt;
+    } else if (Math.abs(p.vel[0]) + Math.abs(p.vel[1]) + Math.abs(p.vel[2]) > 0.12) {
+      p.axis = norm(p.vel);
+    }
+  }
+  if (clatter > 0) audio.clatter(clatter);
+}
+
+function uploadParticles() {
+  for (const sys of [G.shards, G.drops]) sys.n = 0;
+  for (const p of particles) {
+    const sys = p.shard ? G.shards : G.drops;
+    if (sys.n >= MAX_PARTICLES) continue;
+    const age = clock - p.bornAt;
+    let vis = smoothstep(0, 0.02, age), w = p.w, l = p.l;
+    if (p.splat) { w = p.sw; l = p.sl; vis = 1; }
+    else if (!p.shard) {
+      const sp = len(p.vel);
+      l = p.l * (1 + sp * 0.30); w = p.w / Math.sqrt(1 + sp * 0.12);
+      if (p.life !== undefined) vis *= 1 - smoothstep(p.life * 0.6, p.life, age);
+    } else if (p.kind === 'slab') {
+      const u = clamp(age / 0.09, 0, 1);
+      vis = 1 - Math.pow(1 - u, 3) + Math.sin(u * PI) * 0.2;
+    }
+    const o = sys.n * 12, a = sys.cpu;
+    a[o] = p.pos[0]; a[o+1] = p.pos[1]; a[o+2] = p.pos[2]; a[o+3] = w;
+    a[o+4] = p.axis[0]; a[o+5] = p.axis[1]; a[o+6] = p.axis[2]; a[o+7] = l;
+    a[o+8] = p.roll; a[o+9] = vis; a[o+10] = p.thin; a[o+11] = p.matType;
+    sys.n++;
+  }
+  for (const sys of [G.shards, G.drops]) {
+    if (!sys.n) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER, sys.inst);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, sys.cpu, 0, sys.n * 12);
+  }
+}
+
+// ------------------------------------------------------------------ the aftermath
+// It is over in a third of a second. This is everything after: stillness, with something wrong in it.
+function updateTwitches() {
+  const each = (site, isFloor) => {
+    const age = clock - site.bornAt;
+    for (const ln of site.lances) {
+      const t = age - ln.delay;
+      ln.twitchAmp = 0;
+      if (reduceMotion || t <= ln.twitchAt) continue;
+      const dtTw = t - ln.twitchAt;
+      if (dtTw < 0.075) {
+        ln.twitchAmp = Math.sin((dtTw / 0.075) * PI) * 0.24 * ln.twitchSign * ln.twitchBoost;
+        if (!ln.twitchApplied) {
+          ln.twitchApplied = true;
+          audio.twitch(ln.twitchBoost);
+          if (!isFloor && recoilTarget > 0.05) {
+            // an involuntary spasm rocks the battered box and scrapes it against the floor
+            // (it rocks the box; it never has the strength to topple a standing tower by itself)
+            const worldN = qRotVec(host.quat, ln.baseDir);
+            host.angVel = add(host.angVel, mul(norm(cross(worldN, [0.1, 1, 0.2])), ln.twitchSign * (ln.twitchBoost > 1 ? 0.07 : 0.17) * recoilTarget));
+            if (host.pos[1] < FLOOR_Y + CUBE_HALF + 0.25) addFloorMark(host.pos[0] + (rnd() - 0.5) * 0.2, host.pos[2] + (rnd() - 0.5) * 0.2, 0.15, 0.3);
+          }
+        }
+      } else {
+        ln.twitchApplied = false;
+        ln.twitchBoost = 1;
+        ln.twitchAt = t + 2.4 + ((Math.sin(ln.seed * 13.7 + t * 5.1) * 0.5 + 0.5) * 2.8);
+        ln.twitchS = 0.24 + ((Math.cos(ln.seed * 7.3 + t * 3.9) * 0.5 + 0.5) * 0.56);
+        ln.twitchSign *= -1;
+      }
+    }
+  };
+  for (const s of sites) each(s, false);
+  for (const s of floorSites) each(s, true);
+}
+
+function stepAftermath(dt) {
+  if (dt <= 0) return;
+  let anyAlive = false;
+  const each = (site, isFloor) => {
+    const age = clock - site.bornAt;
+    if (age < PRE + 0.55) return;
+    anyAlive = true;
+    // dripping: heavy at first, then it never quite stops
+    const rate = 0.22 + 3.4 * Math.exp(-(age - 0.55) / 3.2);
+    site.dripAcc += rate * dt;
+    while (site.dripAcc >= 1) {
+      site.dripAcc -= 1;
+      const ln = site.lances[Math.floor(rnd() * site.lances.length) % site.lances.length];
+      const sp = localSpine(ln, 0.22 + 0.78 * rnd(), frac);
+      const pW = siteWorld(site, isFloor, sp.p);
+      if (pW[1] < FLOOR_Y + 0.25) continue;
+      spawnDrip([pW[0] + (rnd() - 0.5) * 0.14, pW[1] - ln.rad * 0.5, pW[2] + (rnd() - 0.5) * 0.14]);
+    }
+    // every so often the whole thing convulses, stalk after stalk
+    if (!reduceMotion && age > site.convulseAt) {
+      site.convulseAt = age + 7 + rnd() * 9;
+      site.lances.forEach((ln, i) => {
+        ln.twitchAt = Math.max(0, age - ln.delay) + 0.02 + i * 0.05;
+        ln.twitchBoost = 2.3;
+        ln.twitchS = 0.3 + rnd() * 0.45;
+        ln.twitchApplied = false;
+      });
+      audio.convulse();
+      if (!isFloor && recoilTarget > 0.05) {
+        host.angVel = add(host.angVel, [(rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5]);
+        host.vel[1] += 0.3;
+      }
+    }
+  };
+  for (const s of sites) each(s, false);
+  for (const s of floorSites) each(s, true);
+
+  const ph = fractVal(clock * 0.90);
+  // Every BOOM 1 & BOOM 2 pump physically squeezes fresh wet blood droplets off the swollen hero stalk!
+  const boom1 = anyAlive && lastBeatPh < 0.16 && ph >= 0.16;
+  const boom2 = anyAlive && lastBeatPh < 0.31 && ph >= 0.31;
+  if (boom1 || boom2) {
+    audio.beat();
+    const spit = (site, isFloor) => {
+      if (clock - site.bornAt < PRE + 0.55) return;
+      const ln = site.lances[0]; // colossal hero arterial organ
+      const count = boom1 ? 3 : 2;
+      for (let k = 0; k < count; k++) {
+        const sPos = (boom1 ? 0.25 : 0.45) + rnd() * 0.40;
+        const sp = localSpine(ln, sPos, frac);
+        const pW = siteWorld(site, isFloor, sp.p);
+        if (pW[1] < FLOOR_Y + 0.30) continue;
+        spawnDrip([pW[0] + (rnd() - 0.5) * 0.26, pW[1], pW[2] + (rnd() - 0.5) * 0.26]);
+        // Give the squeezed-out droplet a tiny outward hydraulic spit velocity!
+        const p = particles[particles.length - 1];
+        if (p) { p.vel[0] = (rnd() - 0.5) * 1.1; p.vel[1] = 0.2 + rnd() * 0.45; p.vel[2] = (rnd() - 0.5) * 1.1; }
+      }
+    };
+    for (const s of sites) spit(s, false);
+    for (const s of floorSites) spit(s, true);
+  }
+  lastBeatPh = ph;
+}
+
+function updateFilaments() {
+  const buf = G.filBuf;
+  buf.vertCount = 0;
+  const out = buf.cpu;
+  let o = 0;
+  const pushV = (p, n) => { out[o++] = p[0]; out[o++] = p[1]; out[o++] = p[2]; out[o++] = n[0]; out[o++] = n[1]; out[o++] = n[2]; };
+
+  const emitStrand = (aPt, bPt, thick, sag) => {
+    const dir = sub(bPt, aPt);
+    if (len(dir) < 0.01) return;
+    const viewDir = norm(sub(cam.eye, mul(add(aPt, bPt), 0.5)));
+    const side = norm(cross(dir, viewDir));
+    for (let i = 0; i < FIL_SEGS; i++) {
+      if (buf.vertCount + 6 > buf.maxVerts) return;
+      const u0 = i / FIL_SEGS, u1 = (i + 1) / FIL_SEGS;
+      const pt = (u) => { const p = add(mul(aPt, 1 - u), mul(bPt, u)); p[1] -= sag * 4 * u * (1 - u); return p; };
+      const c0 = pt(u0), c1 = pt(u1);
+      const w0 = thick * (1.55 - 0.9 * 4 * u0 * (1 - u0)), w1 = thick * (1.55 - 0.9 * 4 * u1 * (1 - u1));
+      const l0 = add(c0, mul(side, -w0)), r0 = add(c0, mul(side, w0));
+      const l1 = add(c1, mul(side, -w1)), r1 = add(c1, mul(side, w1));
+      pushV(l0, viewDir); pushV(r0, viewDir); pushV(r1, viewDir);
+      pushV(l0, viewDir); pushV(r1, viewDir); pushV(l1, viewDir);
+      buf.vertCount += 6;
+    }
+  };
+
+  const emitSiteFilaments = (site, isFloor) => {
+    const toWorld = (localPt) => isFloor
+      ? add(site.worldOrigin, localPt)
+      : add(host.pos, qRotVec(host.quat, localPt));
+    const age = clock - site.bornAt;
+    for (const rt of site.rimTethers) {
+      const ln = site.lances[rt.lanceIdx];
+      const grow = organicGrowCurve((age - ln.delay) / ln.growDur);
+      if (grow < rt.s + 0.04) continue;
+      if (age > rt.snapAt + 0.25) continue;
+
+      const pRimW = toWorld(rt.rimLocal);
+      const pStalkW = toWorld(localSpine(ln, rt.s, frac).p);
+      if (age > rt.snapAt) {
+        const rec = Math.exp(-(age - rt.snapAt) * 14);
+        emitStrand(pRimW, add(pRimW, mul(sub(pStalkW, pRimW), 0.45 * rec)), rt.thick * rec, 0.02);
+      } else {
+        emitStrand(pRimW, pStalkW, rt.thick, 0.025);
+      }
+    }
+
+    // Cross-bore arterial fascia rungs stretching ACROSS the hollow center between Strand A and Strand B!
+    if (doubleHelix) {
+      for (const ln of site.lances) {
+        const t = age - ln.delay;
+        if (t <= 0) continue;
+        const grow = organicGrowCurve(t / ln.growDur);
+        if (grow < 0.20) continue;
+        const effTurns = ln.turns * loops * 0.76;
+        const co = Math.cos(ln.ovalRot), so = Math.sin(ln.ovalRot);
+
+        for (const rg of ln.rungs) {
+          if (grow < rg.s + 0.05) continue;
+          if (age > rg.snapAt + 0.25) continue;
+          const sA = clamp(rg.s, 0.08, grow - 0.02);
+          const sB = clamp(rg.s + rg.sOff, 0.08, grow - 0.02);
+
+          const evalStrandPt = (sW, phaseOff) => {
+            const sp = localSpine(ln, sW, frac);
+            const T = sp.T;
+            const refUp = Math.abs(T[2]) < 0.88 ? [0, 0, 1] : [1, 0, 0];
+            const W0 = norm(cross(T, refUp)), F0 = cross(W0, T);
+            const E1 = add(mul(W0, co), mul(F0, so));
+            const E2 = add(mul(W0, -so), mul(F0, co));
+            const irr = frac * 0.52 * Math.sin(effTurns * 2 * PI * sW + ln.seed * 3.0);
+            const phi = ln.phase + phaseOff + ln.spin * (effTurns * 2 * PI * Math.pow(Math.max(sW, 1e-4), 0.92) + irr);
+            const cph = Math.cos(phi), sph = Math.sin(phi);
+            const rad = ln.rad * 1.18 * (1.0 - 0.40 * sW) * 0.74;
+            const spine = add(sp.p, lureOffsetLocal(site, isFloor, sp.p, sW, t));
+            const localPt = add(spine, add(mul(E1, cph * rad), mul(E2, sph * rad * 0.86)));
+            return toWorld(localPt);
+          };
+
+          const pA = evalStrandPt(sA, 0.0);
+          const pB = evalStrandPt(sB, PI);
+          if (age > rg.snapAt) {
+            const rec = Math.exp(-(age - rg.snapAt) * 14);
+            emitStrand(pA, add(pA, mul(sub(pB, pA), 0.42 * rec)), rg.thick * rec, rg.sag * 0.6);
+          } else {
+            emitStrand(pA, pB, rg.thick, rg.sag);
+          }
+        }
+      }
+    }
+  };
+
+  for (const site of sites) emitSiteFilaments(site, false);
+  for (const fsite of floorSites) emitSiteFilaments(fsite, true);
+  if (buf.vertCount > 0) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.vb);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, out, 0, buf.vertCount * 6);
+  }
+}
+
+
+// ------------------------------------------------------------------ frame & camera
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const r = stage.getBoundingClientRect();
+  stageW = Math.max(1, r.width); stageH = Math.max(1, r.height);
+  W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+}
+
+// What the lens has to hold: the box, and every stalk as far as it has got.
+function sceneFit() {
+  const mn = [host.pos[0] - 0.5, FLOOR_Y, host.pos[2] - 0.5];
+  const mx = [host.pos[0] + 0.5, Math.max(host.pos[1] + 0.6, FLOOR_Y + 0.9), host.pos[2] + 0.5];
+  const grow = (p, m) => { for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i] - m); mx[i] = Math.max(mx[i], p[i] + m); } };
+  const each = (site, isFloor) => {
+    if (isFloor) grow(site.worldOrigin, 0.7);
+    for (const ln of site.lances) {
+      const g = ln.curGrow || 0;
+      if (g < 0.02) continue;
+      for (const u of [0.45, 0.8, 1.0]) grow(siteWorld(site, isFloor, localSpine(ln, u * g, frac).p), 0.32);
+    }
+  };
+  for (const s of sites) each(s, false);
+  for (const s of floorSites) each(s, true);
+  mn[1] = FLOOR_Y;
+  // Solve the distance exactly: every corner of the bounds must sit inside the frustum at the current tilt
+  const tf = Math.tan(BASE_FOV / 2), aspect = W / H;
+  const focus = [(mn[0] + mx[0]) / 2, FLOOR_Y + (mx[1] - FLOOR_Y) * 0.47, (mn[2] + mx[2]) / 2];
+  const yaw = tilt[0] * 0.78, pitch = clamp(-tilt[1] * 0.28 + 0.20, 0.04, 0.72);
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const right = norm(cross([0, 1, 0], back)), up = cross(back, right);
+  let dist = 8.6;
+  for (let i = 0; i < 8; i++) {
+    const c = [(i & 1 ? mx : mn)[0] - focus[0], (i & 2 ? mx : mn)[1] - focus[1], (i & 4 ? mx : mn)[2] - focus[2]];
+    const toward = dot(c, back);
+    dist = Math.max(dist, Math.abs(dot(c, up)) * 1.09 / tf + toward, Math.abs(dot(c, right)) * 1.07 / (tf * aspect) + toward);
+  }
+  return { focus, dist: Math.min(dist, 30) };
+}
+
+function snapCamera() {
+  const fit = sceneFit();
+  camFocus = fit.focus; rig.dist = fit.dist; rig.distV = 0;
+}
+
+function stepRig(realDt) {
+  if (realDt <= 0) return;
+  const spring = (x, v, w, z) => { v += (-w * w * x - 2 * z * w * v) * realDt; x += v * realDt; return [x, v]; };
+  [rig.fovK, rig.fovV] = spring(rig.fovK, rig.fovV, 21, 0.42);
+  [rig.roll, rig.rollV] = spring(rig.roll, rig.rollV, 17, 0.5);
+  for (let i = 0; i < 3; i++) [rig.push[i], rig.pushV[i]] = spring(rig.push[i], rig.pushV[i], 15, 0.5);
+  rig.punch *= Math.exp(-realDt * 8.5);
+  rig.flash *= Math.exp(-realDt * 11);
+  rig.inkT = Math.max(0, rig.inkT - realDt);
+  rig.hitStop = Math.max(0, rig.hitStop - realDt);
+  if (rig.inkAt >= 0 && clock >= rig.inkAt) {
+    rig.inkAt = -1;
+    if (!reduceMotion) { rig.inkT = 0.075; rig.hitStop = 0.075; }
+  }
+
+  // DREAD: the breath before. The frame closes in and the lens leans toward it.
+  let dreadT = press ? 0.25 + 0.75 * charge : 0;
+  for (const s of sites) { const a = clock - s.bornAt; if (a < PRE) dreadT = Math.max(dreadT, 0.55 + 0.45 * a / PRE); }
+  for (const s of floorSites) { const a = clock - s.bornAt; if (a < PRE) dreadT = Math.max(dreadT, 0.55 + 0.45 * a / PRE); }
+  rig.dread += (dreadT - rig.dread) * (1 - Math.exp(-realDt * (dreadT > rig.dread ? 11 : 5)));
+
+  // FRAMING: starts close and intimate on a small quiet box. The growth outruns the frame; the camera
+  // is forced back after it, a beat late.
+  const fit = sceneFit();
+  const k = 1 - Math.exp(-realDt * 4.4);
+  for (let i = 0; i < 3; i++) camFocus[i] += (fit.focus[i] - camFocus[i]) * k;
+  const w = fit.dist > rig.dist ? 6.4 : 2.2;
+  rig.distV += (-w * w * (rig.dist - fit.dist) - 2 * w * rig.distV) * realDt;
+  rig.dist += rig.distV * realDt;
+}
+
+function updateCamera() {
+  spot[0] = camFocus[0]; spot[1] = camFocus[2]; spot[2] = clamp(rig.dist * 0.44, 6.6, 13);
+  const aspect = W / H;
+  const fov = BASE_FOV + rig.fovK - rig.dread * 0.014;
+  const dist = rig.dist * (1 - 0.055 * rig.dread);
+  const yaw = tilt[0] * 0.78, pitch = clamp(-tilt[1] * 0.28 + 0.20, 0.04, 0.72);
+  const target = add(camFocus, rig.push);
+  cam.eye = [
+    target[0] + dist * Math.sin(yaw) * Math.cos(pitch),
+    target[1] + dist * Math.sin(pitch),
+    target[2] + dist * Math.cos(yaw) * Math.cos(pitch),
+  ];
+  const f = norm(sub(target, cam.eye));
+  const up = Math.abs(rig.roll) > 1e-5 ? rotAxis([0, 1, 0], f, rig.roll) : [0, 1, 0];
+  cam.target = target; cam.aspect = aspect; cam.dist = dist; cam.fov = fov;
+  cam.view = lookAt(cam.eye, target, up);
+  cam.proj = perspective(fov, aspect, 0.1, 90);
+  cam.vp = mat4mul(cam.proj, cam.view);
+}
+function pointerRay(cssX, cssY) {
+  const rect = stage.getBoundingClientRect();
+  const nx = (cssX / rect.width) * 2 - 1, ny = 1 - (cssY / rect.height) * 2;
+  const f = norm(sub(cam.target, cam.eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  const tf = Math.tan(cam.fov / 2);
+  const d = norm(add(f, add(mul(r, nx * tf * cam.aspect), mul(u, ny * tf))));
+  return { o: cam.eye, d, f };
+}
+function unprojectOnPlane(cssX, cssY, anchorPt) {
+  const { o, d, f } = pointerRay(cssX, cssY);
+  const denom = dot(d, f);
+  const t = dot(sub(anchorPt, o), f) / (Math.abs(denom) > 1e-4 ? denom : 1);
+  return add(o, mul(d, t));
+}
+// Ray-cast: did the user touch the BOX itself, or a spot on the STUDIO FLOOR?
+function pickSurface(cssX, cssY) {
+  const { o, d } = pointerRay(cssX, cssY);
+  // 1. Test generous pick sphere around the small porcelain box so clicking/dragging on the box feels effortless
+  const oc = sub(host.pos, o);
+  const proj = dot(oc, d);
+  const pickR = CUBE_HALF * 1.85;
+  if (proj > 0) {
+    const perpSq = dot(oc, oc) - proj * proj;
+    if (perpSq <= pickR * pickR) {
+      const hitPt = add(o, mul(d, proj - Math.sqrt(Math.max(0, pickR * pickR - perpSq))));
+      return { kind: 'box', point: hitPt };
+    }
+  }
+  // 2. Otherwise intersect directly with the studio floor plane y = FLOOR_Y!
+  const dy = d[1] < -0.06 ? d[1] : -0.06;
+  const tFloor = (FLOOR_Y - o[1]) / dy;
+  const hit = add(o, mul(d, clamp(tFloor, 1.5, 70.0)));
+  return {
+    kind: 'floor',
+    point: [clamp(hit[0], -5.8, 5.8), FLOOR_Y, clamp(hit[2], -5.2, 4.4)],
+  };
+}
+// world point -> CSS pixels inside the stage (null when behind the lens)
+function projectCss(p) {
+  const m = cam.vp;
+  const w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+  if (w <= 0.02) return null;
+  const x = (m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w;
+  const y = (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w;
+  return [(x * 0.5 + 0.5) * stageW, (1 - (y * 0.5 + 0.5)) * stageH];
+}
+
+function setShellUniforms(u, ln, hostModel, hostNormal, strandIdx) {
+  const isDouble = doubleHelix;
+  const isB = isDouble && strandIdx === 1;
+  gl.uniformMatrix4fv(u.uHostModel, false, hostModel);
+  gl.uniformMatrix3fv(u.uHostNormal, false, hostNormal);
+  gl.uniform1i(u.uSegs, ln.segs);
+  gl.uniform3fv(u.uDirs, ln.dirsF);
+  gl.uniform1fv(u.uLens, ln.lensF);
+  gl.uniform4fv(u.uPinches, isB ? ln.pinchesB : ln.pinches);
+  gl.uniform3fv(u.uOrigin, ln.rootLocal);
+  gl.uniform3fv(u.uBaseDir, ln.baseDir);
+  gl.uniform1f(u.uTotal, ln.total);
+  gl.uniform1f(u.uRad, ln.rad * (isDouble ? (isB ? 1.12 : 1.20) : 1.0));
+  gl.uniform1f(u.uBore, isDouble ? clamp(ln.bore * 1.08, 0.50, 0.75) : ln.bore);
+  gl.uniform1f(u.uTurns, ln.turns * (isDouble ? 0.86 : 1.0));
+  gl.uniform1f(u.uPhase, ln.phase);
+  gl.uniform1f(u.uSpin, ln.spin);
+  gl.uniform1f(u.uOvalA, ln.ovalA);
+  gl.uniform1f(u.uOvalB, ln.ovalB);
+  gl.uniform1f(u.uOvalRot, ln.ovalRot);
+  gl.uniform1f(u.uStalkSeed, ln.seed);
+  gl.uniform1f(u.uSeed, isB ? ln.seed + 19.7 : ln.seed);
+  gl.uniform1f(u.uStrandPhase, isB ? PI : 0.0);
+  gl.uniform1f(u.uArcScale, isDouble ? (isB ? 0.40 : 0.45) : 1.0);
+}
+const SHADOW_RECT = new Float32Array([SHADOW_CX, SHADOW_CZ, 1 / SHADOW_HALF, SHADOW_HMAX]);
+const spot = new Float32Array([0, 0, 6.6]);
+function setShadowUniforms(u) {
+  gl.uniform3fv(u.uSunDir, SUN);
+  gl.uniform4fv(u.uShadowRect, SHADOW_RECT);
+  gl.uniform3fv(u.uSpot, spot);
+}
+function setSurfaceUniforms(u) {
+  gl.uniformMatrix4fv(u.uVP, false, cam.vp);
+  gl.uniform3fv(u.uCam, cam.eye);
+  gl.uniform1f(u.uPaper, paper);
+  gl.uniform1f(u.uEnvRot, -tilt[0] * 0.75);
+  gl.uniform3fv(u.uRimA, RIM_A);
+  gl.uniform3fv(u.uRimB, RIM_B);
+  setShadowUniforms(u);
+}
+
+// AWARE: where the tips are (slowly) leaning. It follows the pointer, a long way behind.
+const lure = { pt: [0, 2, 0], amt: 0 };
+function updateLure(realDt) {
+  const want = (!reduceMotion && pointer.inside && !press) ? 1 : 0;
+  lure.amt += (want - lure.amt) * (1 - Math.exp(-realDt * 1.3));
+  if (pointer.inside && cam.vp) {
+    const t = unprojectOnPlane(pointer.x, pointer.y, camFocus);
+    const k = 1 - Math.exp(-realDt * 1.7);
+    for (let i = 0; i < 3; i++) lure.pt[i] += (t[i] - lure.pt[i]) * k;
+  }
+}
+
+function lureOffsetLocal(site, isFloor, p, sw, t) {
+  if (lure.amt < 0.001) return [0, 0, 0];
+  const L = isFloor ? sub(lure.pt, site.worldOrigin) : qInvRotVec(host.quat, sub(lure.pt, host.pos));
+  const tl = sub(L, p), dl = len(tl);
+  return mul(tl, Math.min(dl, 2.2) * 0.17 * Math.pow(sw, 2.6) * lure.amt * smoothstep(0.7, 2.2, t) / Math.max(dl, 1e-3));
+}
+function setShellFrameUniforms(u) {
+  gl.uniform1f(u.uFrac, frac);
+  gl.uniform1f(u.uLoops, loops);
+  gl.uniform1f(u.uTime, clock);
+  gl.uniform1f(u.uLureAmt, lure.amt);
+}
+function drawSites(u, list, isFloor, hostModel, hostNormal) {
+  const strandCount = doubleHelix ? 2 : 1;
+  for (const site of list) {
+    const age = clock - site.bornAt;
+    const mMat = isFloor ? site.modelMat : hostModel;
+    const nMat = isFloor ? ID_MAT3 : hostNormal;
+    gl.uniform3fv(u.uLure, isFloor ? sub(lure.pt, site.worldOrigin) : qInvRotVec(host.quat, sub(lure.pt, host.pos)));
+    for (const ln of site.lances) {
+      const t = age - ln.delay;
+      if (t <= 0) continue;
+      const grow = organicGrowCurve(t / ln.growDur);
+      if (grow <= 0.004) continue;
+      gl.uniform1f(u.uGrow, grow);
+      gl.uniform1f(u.uAge, t);
+      gl.uniform1f(u.uGrowDur, ln.growDur);
+      gl.uniform1f(u.uTwitchAmp, ln.twitchAmp || 0);
+      gl.uniform1f(u.uTwitchS, ln.twitchS);
+      gl.uniform1f(u.uIsCore, 0.0);
+      for (let si = 0; si < strandCount; si++) {
+        setShellUniforms(u, ln, mMat, nMat, si);
+        gl.drawElements(gl.TRIANGLES, G.mesh.count, gl.UNSIGNED_INT, 0);
+      }
+      // Draw the living inner arterial vessel pumping engorged wet red blood boluses up the hollow core!
+      gl.uniform1f(u.uIsCore, 1.0);
+      setShellUniforms(u, ln, mMat, nMat, 0);
+      gl.bindVertexArray(G.coreMesh.vao);
+      gl.drawElements(gl.TRIANGLES, G.coreMesh.count, gl.UNSIGNED_INT, 0);
+      gl.bindVertexArray(G.mesh.vao);
+    }
+  }
+}
+
+// Arterial bounce light: which way the wet mass is, and how much of it there is, as seen from the box
+function computeBounce() {
+  let acc = [0, 0, 0], amt = 0;
+  for (const s of sites) {
+    acc = add(acc, mul(qRotVec(host.quat, s.localDir), s.growAvg));
+    amt += s.growAvg * 0.9;
+  }
+  for (const f of floorSites) {
+    const v = sub(add(f.worldOrigin, mul(f.localDir, 1.6)), host.pos);
+    const d = len(v);
+    const w = f.growAvg * Math.exp(-d / 2.6);
+    acc = add(acc, mul(v, w / Math.max(d, 0.01)));
+    amt += w * 1.4;
+  }
+  const l = len(acc);
+  const d = l > 1e-4 ? mul(acc, 1 / l) : [0, 1, 0];
+  return [d[0], d[1], d[2], clamp(amt, 0, 1) * 0.42];
+}
+
+let hudLast = 0, hudStr = '';
+function setHud(state, time) {
+  const s = state + '|' + time;
+  if (s === hudStr) return;
+  hudStr = s;
+  $('hudState').textContent = state;
+  $('hudTime').textContent = time;
+}
+function updateHud(now) {
+  if (now - hudLast < 66) return;
+  hudLast = now;
+  let st = 'quiet', tm = '';
+  const all = sites.concat(floorSites);
+  let newestBorn = -1, newestKind = 'box';
+  for (const s of all) if (s.bornAt >= newestBorn) { newestBorn = s.bornAt; newestKind = s.hostType; }
+  const newest = clock - newestBorn;
+  if (press) {
+    st = press.pick.kind + ' · pressure ' + String(Math.round(charge * 100)).padStart(2, '0') + '%';
+  } else if (all.length > 0) {
+    if (newest < PRE) st = newestKind + ' · breach';
+    else if (newest < 0.62) st = newestKind + ' · rupture';
+    else st = 'aftermath' + (all.length > 1 ? ' ×' + all.length : '');
+  }
+  if (all.length > 0) tm = 't+' + newest.toFixed(2) + 's';
+  if (timeScale < 1) tm += (tm ? '  ' : '') + '0.2×';
+  setHud(st, tm);
+}
+
+const sitesPosBuf = new Float32Array(MAX_SITES * 4);
+const sitesNrmBuf = new Float32Array(MAX_SITES * 4);
+let running = true, visibleOnScreen = true, lastT = performance.now();
+
+function simulate(dt, realDt) {
+  clock += dt;
+  stepCharge(realDt);
+  stepHostPhysics(dt);
+  updateTwitches();
+  stepAftermath(dt);
+  stepParticles(dt);
+  stepRig(realDt);
+}
+
+function render() {
+  const useRT = ensureSceneTarget();
+  uploadParticles();
+  const hostModel = qToMat4(host.quat, host.pos);
+  const hostNormal = qToMat3(host.quat);
+  const hasGrowth = sites.length > 0 || floorSites.length > 0;
+
+  // ---- 0. shadow map: everything that stands on, or flies over, the floor
+  gl.bindFramebuffer(gl.FRAMEBUFFER, G.shadow.fbo);
+  gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
+  gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+  gl.clearDepth(1.0);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  {
+    const { p, u } = G.cubeShadow;
+    gl.useProgram(p);
+    setShadowUniforms(u);
+    gl.uniformMatrix4fv(u.uHostModel, false, hostModel);
+    gl.uniform1f(u.uHalf, CUBE_HALF);
+    gl.bindVertexArray(G.cubeMesh.vao);
+    gl.drawElements(gl.TRIANGLES, G.cubeMesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+  if (hasGrowth) {
+    const { p, u } = G.shellShadow;
+    gl.useProgram(p);
+    setShadowUniforms(u);
+    setShellFrameUniforms(u);
+    gl.bindVertexArray(G.mesh.vao);
+    drawSites(u, sites, false, hostModel, hostNormal);
+    drawSites(u, floorSites, true, hostModel, hostNormal);
+  }
+  if (particles.length) {
+    const { p, u } = G.particleShadow;
+    gl.useProgram(p);
+    setShadowUniforms(u);
+    for (const sys of [G.shards, G.drops]) {
+      if (!sys.n) continue;
+      gl.bindVertexArray(sys.vao);
+      if (sys.indexed) gl.drawElementsInstanced(gl.TRIANGLES, sys.count, gl.UNSIGNED_SHORT, 0, sys.n);
+      else gl.drawArraysInstanced(gl.TRIANGLES, 0, sys.count, sys.n);
+    }
+  }
+
+  // ---- scene
+  gl.bindFramebuffer(gl.FRAMEBUFFER, useRT ? G.rt.msFbo : null);
+  gl.viewport(0, 0, W, H);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.shadow.tex); gl.bindSampler(3, G.shadow.sCmp);
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, G.shadow.tex); gl.bindSampler(4, G.shadow.sRaw);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  // 1. Backdrop
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+  gl.useProgram(G.bg.p);
+  gl.uniform2f(G.bg.u.uRes, W, H);
+  gl.uniform1f(G.bg.u.uPaper, paper);
+  gl.bindVertexArray(G.bgVao);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // 2. Floor: shadows, craters, blood, the creeping stain
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  {
+    const { p, u } = G.floor;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uVP, false, cam.vp);
+    gl.uniform1f(u.uFloorY, FLOOR_Y);
+    gl.uniform1f(u.uPaper, paper);
+    gl.uniform1f(u.uTime, clock);
+    gl.uniform3fv(u.uBoxPos, host.pos);
+    gl.uniform3fv(u.uCam, cam.eye);
+    gl.uniform3fv(u.uFocus, camFocus);
+    setShadowUniforms(u);
+    const tc = Math.min(MAX_TRAIL, trailPts.length);
+    for (let i = 0; i < tc; i++) {
+      const m = trailPts[i];
+      trailBuf[i * 4] = m.x; trailBuf[i * 4 + 1] = m.z;
+      trailBuf[i * 4 + 2] = m.r; trailBuf[i * 4 + 3] = m.a;
+    }
+    gl.uniform1i(u.uTrailCount, tc);
+    if (tc > 0) gl.uniform4fv(u.uTrail, trailBuf);
+    const cc = Math.min(MAX_CRATERS, craters.length);
+    for (let i = 0; i < cc; i++) {
+      const c = craters[i];
+      craterBufA[i * 4] = c.x; craterBufA[i * 4 + 1] = c.z; craterBufA[i * 4 + 2] = c.r;
+      craterBufA[i * 4 + 3] = (clock - c.born) + (c.kind === 1 ? PRE + 0.2 : 0);
+      craterBufB[i * 4] = c.seed; craterBufB[i * 4 + 1] = c.kind; craterBufB[i * 4 + 2] = c.strength; craterBufB[i * 4 + 3] = 0;
+    }
+    gl.uniform1i(u.uCrCount, cc);
+    if (cc > 0) { gl.uniform4fv(u.uCr, craterBufA); gl.uniform4fv(u.uCrB, craterBufB); }
+    gl.uniform4f(u.uOmen, omen.floor[0], omen.floor[1], omen.s, omen.kind === 'floor' && omen.s > 0.004 ? 1 : 0);
+    gl.bindVertexArray(G.floorMesh.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, G.floorMesh.count);
+  }
+  gl.disable(gl.BLEND);
+
+  // 3. Porcelain host box (its raw interior first, visible only through the blown-out shell)
+  {
+    const { p, u } = G.cube;
+    gl.useProgram(p);
+    gl.enable(gl.CULL_FACE);
+    gl.uniformMatrix4fv(u.uVP, false, cam.vp);
+    gl.uniformMatrix4fv(u.uHostModel, false, hostModel);
+    gl.uniformMatrix3fv(u.uHostNormal, false, hostNormal);
+    gl.uniform3fv(u.uCam, cam.eye);
+    gl.uniform1f(u.uHalf, CUBE_HALF);
+    gl.uniform1f(u.uPaper, paper);
+    gl.uniform1f(u.uTime, clock);
+    gl.uniform3fv(u.uRimA, RIM_A);
+    setShadowUniforms(u);
+    gl.uniform4fv(u.uBounce, computeBounce());
+    const onBox = omen.kind === 'box';
+    gl.uniform4f(u.uOmen, omen.local[0], omen.local[1], omen.local[2], onBox ? omen.s : 0);
+    gl.uniform3fv(u.uOmenN, omen.nrm);
+
+    const sc = Math.min(MAX_SITES, sites.length);
+    gl.uniform1f(u.uSiteCount, sc);
+    for (let i = 0; i < sc; i++) {
+      const s = sites[i];
+      sitesPosBuf[i*4]   = s.localPos[0];
+      sitesPosBuf[i*4+1] = s.localPos[1];
+      sitesPosBuf[i*4+2] = s.localPos[2];
+      sitesPosBuf[i*4+3] = Math.max(0, clock - s.bornAt);
+      sitesNrmBuf[i*4]   = s.localNrm[0];
+      sitesNrmBuf[i*4+1] = s.localNrm[1];
+      sitesNrmBuf[i*4+2] = s.localNrm[2];
+      sitesNrmBuf[i*4+3] = 0;
+    }
+    if (sc > 0) {
+      gl.uniform4fv(u.uSitesPos, sitesPosBuf);
+      gl.uniform4fv(u.uSitesNrm, sitesNrmBuf);
+    }
+    gl.bindVertexArray(G.cubeMesh.vao);
+    if (sc > 0) {
+      gl.uniform1f(u.uInterior, 1);
+      gl.cullFace(gl.FRONT);
+      gl.drawElements(gl.TRIANGLES, G.cubeMesh.count, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.uniform1f(u.uInterior, 0);
+    gl.cullFace(gl.BACK);
+    gl.drawElements(gl.TRIANGLES, G.cubeMesh.count, gl.UNSIGNED_SHORT, 0);
+    gl.disable(gl.CULL_FACE);
+  }
+
+  // 4. The growths (grafted to the box AND torn out of the floor)
+  if (hasGrowth) {
+    const { p, u } = G.shell;
+    gl.useProgram(p);
+    setSurfaceUniforms(u);
+    gl.uniform1f(u.uStriate, 1.0);
+    setShellFrameUniforms(u);
+    gl.bindVertexArray(G.mesh.vao);
+    drawSites(u, sites, false, hostModel, hostNormal);
+    drawSites(u, floorSites, true, hostModel, hostNormal);
+
+    updateFilaments();
+    if (G.filBuf.vertCount > 0) {
+      const { p: fp, u: fu } = G.fil;
+      gl.useProgram(fp);
+      setSurfaceUniforms(fu);
+      gl.uniform1f(fu.uStriate, 0.25);
+      gl.bindVertexArray(G.filBuf.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, G.filBuf.vertCount);
+    }
+  }
+
+  // 5. Splinters, drops, slivers, aerosol, stains
+  if (particles.length) {
+    const { p: pp, u: pu } = G.particle;
+    gl.useProgram(pp);
+    setSurfaceUniforms(pu);
+    for (const sys of [G.shards, G.drops]) {
+      if (!sys.n) continue;
+      gl.uniform1f(pu.uStriate, sys === G.shards ? 0.45 : 0.0);
+      gl.bindVertexArray(sys.vao);
+      if (sys.indexed) gl.drawElementsInstanced(gl.TRIANGLES, sys.count, gl.UNSIGNED_SHORT, 0, sys.n);
+      else gl.drawArraysInstanced(gl.TRIANGLES, 0, sys.count, sys.n);
+    }
+  }
+  gl.bindVertexArray(null);
+
+  // 6. Lens
+  if (useRT) {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, G.rt.msFbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, G.rt.resFbo);
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+    const { p, u } = G.post;
+    gl.useProgram(p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, G.rt.tex);
+    gl.uniform2f(u.uRes, W, H);
+    const pc = projectCss(rig.punchW);
+    gl.uniform2f(u.uPunchC, pc ? pc[0] / stageW : 0.5, pc ? 1 - pc[1] / stageH : 0.5);
+    gl.uniform1f(u.uPunch, rig.punch);
+    gl.uniform1f(u.uDread, rig.dread);
+    gl.uniform1f(u.uFlash, rig.flash);
+    gl.uniform1f(u.uInk, smoothstep(0, 0.012, rig.inkT));
+    gl.uniform1f(u.uPaper, paper);
+    gl.uniform1f(u.uTime, clock);
+    gl.bindVertexArray(G.bgVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.depthMask(true);
+  }
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  let realDt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
+  lastT = now;
+  if (!running || !visibleOnScreen || !gl || !G) return;
+  if (frozen) realDt = 0;
+  // HIT-STOP: at peak violence the world holds for four frames. That is where the weight comes from.
+  const dt = realDt * timeScale * (rig.hitStop > 0 ? 0.06 : 1);
+
+  const ease = (rate) => 1 - Math.exp(-realDt * rate);
+  tilt[0] += (tiltTarget[0] - tilt[0]) * ease(3.6);
+  tilt[1] += (tiltTarget[1] - tilt[1]) * ease(3.6);
+  frac += (fracTarget - frac) * ease(8.0);
+  loops += (loopsTarget - loops) * ease(8.0);
+  paper += (paperTarget - paper) * ease(6.0);
+
+  resize();
+  simulate(dt, realDt);
+  updateCamera();
+  updateLure(realDt);
+  render();
+  updateHud(now);
+  updateAim();
+}
+
+
+// ------------------------------------------------------------------ audio muted (purely visual)
+const audio = { on:false, ensure(){}, toggle(){return false;}, pressure(){}, rupture(){}, stalk(){}, whip(){}, clatter(){}, drip(){}, beat(){}, twitch(){}, convulse(){}, impact(){} };
+
+// ------------------------------------------------------------------ input: touch / hold / drag on FLOOR or BOX
+const aimSvg = $('aim'), aimRing = $('aimRing'), aimGhost = $('aimGhost'), aimLine = $('aimLine');
+const aimCharge = $('aimCharge'), aimHead = $('aimHead'), aimDot = $('aimDot'), aimTxt = $('aimTxt');
+const pointer = { x: 0, y: 0, inside: false };
+let press = null;
+let charge = 0;       // 0..1 — how long you have held. It builds under your finger; letting go is the rupture.
+let hover = null;
+let aimMuted = false;   // after a release the instrument stays out of the picture until the pointer moves again
+// OMEN: wherever you are pointing, it is already there under the surface
+const omen = { kind: 'none', local: [0, CUBE_HALF, 0], nrm: [0, 1, 0], floor: [0, 0], s: 0 };
+function localXY(e) { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+// Varied 3D eruption vectors (index 0 is the hero image)
+const VARIED_3D_DIRS = [
+  [-0.26,  0.93,  0.16],  // HERO: skyward. The box is hammered into the floor and pinned under a tower.
+  [-0.58,  0.66,  0.48],  // diagonal up-left-forward -> blasts back-right into depth & tumbles
+  [ 0.72,  0.22, -0.66],  // low sideways-back-right -> rockets forward-left & stalk-vaults
+  [-0.36, -0.78, -0.50],  // downward-into-floor -> stalks smash the floor & CATAPULT the box
+  [ 0.52,  0.70,  0.49],  // up-right-forward -> blasts back-left & topples over
+  [-0.78,  0.18, -0.60],  // low sideways-left-back -> spins wildly across the floor
+  [ 0.30, -0.62,  0.72],  // downward-forward-right -> launches the box backward into depth
+];
+let presetIdx = 0;
+function nextVaried3DDir() {
+  const base = VARIED_3D_DIRS[presetIdx++ % VARIED_3D_DIRS.length];
+  return norm([
+    base[0] + (Math.random() - 0.5) * 0.22,
+    base[1] + (Math.random() - 0.5) * 0.18,
+    base[2] + (Math.random() - 0.5) * 0.26,
+  ]);
+}
+
+// Turn the drawn line into a 3D eruption vector (shared by the live reticle and the release)
+function computeAim(p, x, y) {
+  const isBox = p.pick.kind === 'box';
+  const anchor = isBox ? host.pos : p.pick.point;
+  const a = isBox ? unprojectOnPlane(p.x, p.y, anchor) : p.pick.point;
+  const b = unprojectOnPlane(x, y, anchor);
+  const d = sub(b, a);
+  const mag = len(d);
+  if (mag <= 0.05) return null;
+  if (isBox) {
+    // Full 360 degree aiming on the box; a flat drag still gets real depth so it never reads as a 2D fan
+    if (Math.abs(d[2]) < mag * 0.18) {
+      const zBias = clamp(((a[1] - host.pos[1]) * 0.32 - (a[0] - host.pos[0]) * 0.18), -0.55, 0.55);
+      d[2] += (Math.abs(zBias) < 0.14 ? p.flip * 0.32 : zBias) * mag;
+    }
+    return { dir: norm(d), ls: clamp(mag / 3.4, 0.78, 1.32) };
+  }
+  // Floor: erupts out of that exact spot along the drawn line; aim toward the box and it leans to strike it
+  const toBox = sub(host.pos, a);
+  if (Math.hypot(d[0], d[2]) > 0.2 && Math.abs(d[2]) < mag * 0.22) {
+    const towardBox = (d[0] * toBox[0]) > 0;
+    d[2] += towardBox ? clamp(toBox[2] * 0.65, -0.55 * mag, 0.55 * mag) : (p.flip * 0.22 * mag);
+  }
+  return { dir: floorDir(d), ls: clamp(mag / 3.6, 0.76, 1.28) };
+}
+
+function stepCharge(realDt) {
+  let target = 0, kind = 'none';
+  if (press) {
+    press.held += realDt;
+    charge = clamp((press.held - 0.12) / 0.85, 0, 1);
+    target = 0.30 + 0.70 * charge;
+    kind = press.pick.kind;
+    if (kind === 'box') {
+      const aim = press.aiming ? computeAim(press, pointer.x, pointer.y) : null;
+      const ex = boxExit(aim ? aim.dir : press.dir);
+      omen.local = ex.localPos; omen.nrm = ex.localNrm;
+      // the porcelain rattles against the floor while you hold
+      if (!reduceMotion && charge > 0.12 && realDt > 0) {
+        host.angVel = add(host.angVel, [(rnd() - 0.5) * 1.1 * charge, (rnd() - 0.5) * 0.3 * charge, (rnd() - 0.5) * 1.1 * charge]);
+      }
+    } else {
+      omen.floor = [press.pick.point[0], press.pick.point[2]];
+    }
+  } else {
+    charge = 0;
+    if (pointer.inside && hover) {
+      kind = hover.kind;
+      if (kind === 'box') {
+        const ex = boxExit(sub(hover.point, host.pos));
+        omen.local = ex.localPos; omen.nrm = ex.localNrm;
+        target = 0.22;
+      } else {
+        omen.floor = [hover.point[0], hover.point[2]];
+        target = 0.14;
+      }
+    }
+  }
+  if (kind !== 'none' && kind !== omen.kind) { omen.kind = kind; omen.s *= 0.25; }
+  omen.s += (target - omen.s) * (1 - Math.exp(-realDt * (target > omen.s ? 9 : 4.5)));
+  audio.pressure(press ? Math.max(0.05, charge) : 0);
+}
+
+canvas.addEventListener('pointermove', (e) => {
+  const [x, y] = localXY(e), r = stage.getBoundingClientRect();
+  if (aimMuted && Math.hypot(x - pointer.x, y - pointer.y) > 2) aimMuted = false;
+  pointer.x = x; pointer.y = y; pointer.inside = true;
+  if (press) {
+    if (!press.aiming && Math.hypot(x - press.x, y - press.y) > 10) press.aiming = true;
+    return;
+  }
+  tiltTarget = [clamp((x / r.width) * 2 - 1, -1, 1), clamp((y / r.height) * 2 - 1, -1, 1)];
+  hover = pickSurface(x, y);
+});
+canvas.addEventListener('pointerleave', () => { if (!press) { pointer.inside = false; tiltTarget = [0, 0]; hover = null; } });
+canvas.addEventListener('pointerdown', (e) => {
+  audio.ensure();
+  if (e.button !== undefined && e.button !== 0) return;
+  const [x, y] = localXY(e);
+  pointer.x = x; pointer.y = y; pointer.inside = true;
+  const pick = pickSurface(x, y);
+  hover = pick; aimMuted = false;
+  press = {
+    x, y, id: e.pointerId, aiming: false, pick, held: 0,
+    flip: rnd() < 0.5 ? 1 : -1,
+    // where it will come out if you simply let go: decided now, so the bruise is already in the right place
+    dir: pick.kind === 'box' ? nextVaried3DDir() : norm([(Math.random() - 0.5) * 0.42, 0.94, (Math.random() - 0.5) * 0.42]),
+  };
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+});
+
+function release(e, cancelled) {
+  if (!press || (e && e.pointerId !== press.id)) return;
+  const p = press, c = charge;
+  press = null; aimMuted = true;
+  if (e && e.pointerType === 'touch') { pointer.inside = false; hover = null; }
+  if (cancelled) return;
+  const seed = ++seedCounter * 131 + 19;
+  const [x, y] = e ? localXY(e) : [p.x, p.y];
+  const aim = p.aiming ? computeAim(p, x, y) : null;
+  const boost = 1 + 0.22 * c;
+  if (p.pick.kind === 'box') {
+    // Touching the BOX performs the eruption on the box alone (and chains: up to three growths)
+    spawnOutgrowthAlongWorldDir(aim ? aim.dir : p.dir, (aim ? aim.ls : 1.02) * boost, seed, false, c);
+  } else {
+    // Touching the FLOOR tears it out of that exact spot
+    spawnFloorOutgrowth(p.pick.point, aim ? aim.dir : p.dir, (aim ? aim.ls : 1.0) * boost, seed, c);
+  }
+}
+canvas.addEventListener('pointerup', (e) => release(e, false));
+canvas.addEventListener('pointercancel', (e) => release(e, true));
+
+// ---- aiming instrument: clinical, razor-thin, and exact about WHERE.
+// Floor = a perspective-true anchor ring lying on the floor at the touched point.
+// Box   = crimson lock brackets closing on the host.
+// Drag  = your drawn line, plus a dashed ghost of the real 3D axis and length it will take.
+const f1 = (v) => v.toFixed(1);
+let aimTxtStr = '';
+function hideAim() { if (aimSvg.style.display !== 'none') aimSvg.style.display = 'none'; }
+function updateAim() {
+  const pick = press ? press.pick : hover;
+  if (!pick || !(press || (pointer.inside && !aimMuted)) || !cam.vp || frozen) { hideAim(); return; }
+  const isBox = pick.kind === 'box';
+  let d = '', anchorW, tx, ty;
+  if (isBox) {
+    anchorW = host.pos;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const c of BOX_CORNERS) {
+      const s = projectCss(add(host.pos, qRotVec(host.quat, c)));
+      if (!s) continue;
+      x0 = Math.min(x0, s[0]); y0 = Math.min(y0, s[1]); x1 = Math.max(x1, s[0]); y1 = Math.max(y1, s[1]);
+    }
+    if (x1 < x0) { hideAim(); return; }
+    const pad = 7 - 4 * charge;
+    x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+    const L = clamp((x1 - x0) * 0.26, 5, 13);
+    d = `M${f1(x0)} ${f1(y0 + L)}V${f1(y0)}H${f1(x0 + L)}M${f1(x1 - L)} ${f1(y0)}H${f1(x1)}V${f1(y0 + L)}`
+      + `M${f1(x1)} ${f1(y1 - L)}V${f1(y1)}H${f1(x1 - L)}M${f1(x0 + L)} ${f1(y1)}H${f1(x0)}V${f1(y1 - L)}`;
+    tx = x1 + 9; ty = y0 + 8;
+  } else {
+    anchorW = pick.point;
+    const R = 0.30 + 0.30 * charge;
+    const y = FLOOR_Y + 0.004;
+    for (let k = 0; k <= 44; k++) {
+      const a = (k / 44) * 2 * PI;
+      const s = projectCss([anchorW[0] + Math.cos(a) * R, y, anchorW[2] + Math.sin(a) * R]);
+      if (!s) continue;
+      d += (d ? 'L' : 'M') + f1(s[0]) + ' ' + f1(s[1]);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = k * PI / 2;
+      const s0 = projectCss([anchorW[0] + Math.cos(a) * R * 1.14, y, anchorW[2] + Math.sin(a) * R * 1.14]);
+      const s1 = projectCss([anchorW[0] + Math.cos(a) * R * 1.55, y, anchorW[2] + Math.sin(a) * R * 1.55]);
+      if (s0 && s1) d += `M${f1(s0[0])} ${f1(s0[1])}L${f1(s1[0])} ${f1(s1[1])}`;
+    }
+  }
+  const anchorS = projectCss(anchorW);
+  if (!anchorS) { hideAim(); return; }
+  if (!isBox) { tx = anchorS[0] + 20; ty = anchorS[1] + 20; }
+  if (aimSvg.style.display === 'none') aimSvg.style.display = '';
+  if (aimSvg.dataset.kind !== pick.kind) aimSvg.dataset.kind = pick.kind;
+  aimRing.setAttribute('d', d);
+  aimDot.setAttribute('cx', f1(anchorS[0])); aimDot.setAttribute('cy', f1(anchorS[1]));
+
+  if (press && charge > 0.01) {
+    aimCharge.style.display = '';
+    aimCharge.setAttribute('cx', f1(anchorS[0])); aimCharge.setAttribute('cy', f1(anchorS[1]));
+    aimCharge.setAttribute('stroke-dasharray', charge.toFixed(3) + ' 1');
+    aimCharge.setAttribute('transform', `rotate(-90 ${f1(anchorS[0])} ${f1(anchorS[1])})`);
+  } else {
+    aimCharge.style.display = 'none';
+  }
+
+  let txt = press ? (isBox ? 'HOST · LOCK' : 'FLOOR · ANCHOR') : '';
+  let line = '', ghost = '', head = '';
+  if (press && press.aiming) {
+    const px = pointer.x, py = pointer.y;
+    const dx = px - anchorS[0], dy = py - anchorS[1], dl = Math.hypot(dx, dy) || 1;
+    const ux = dx / dl, uy = dy / dl;
+    line = `M${f1(anchorS[0])} ${f1(anchorS[1])}L${f1(px)} ${f1(py)}`;
+    head = `M${f1(px)} ${f1(py)}L${f1(px - ux * 8 - uy * 3)} ${f1(py - uy * 8 + ux * 3)}L${f1(px - ux * 8 + uy * 3)} ${f1(py - uy * 8 - ux * 3)}Z`;
+    const aim = computeAim(press, px, py);
+    if (aim) {
+      const ls = aim.ls * (1 + 0.22 * charge);
+      const tipS = projectCss(add(anchorW, mul(aim.dir, 6.2 * ls)));
+      if (tipS) {
+        const gx = tipS[0] - anchorS[0], gy = tipS[1] - anchorS[1], gl2 = Math.hypot(gx, gy) || 1;
+        const nx = -gy / gl2, ny = gx / gl2;
+        ghost = `M${f1(anchorS[0])} ${f1(anchorS[1])}L${f1(tipS[0])} ${f1(tipS[1])}`
+          + `M${f1(tipS[0] - nx * 6)} ${f1(tipS[1] - ny * 6)}L${f1(tipS[0] + nx * 6)} ${f1(tipS[1] + ny * 6)}`;
+      }
+      const elev = Math.asin(clamp(aim.dir[1], -1, 1)) / DEG;
+      txt = (isBox ? 'HOST' : 'FLOOR') + ' · ' + elev.toFixed(0) + '° · ×' + ls.toFixed(2);
+      tx = px + 14; ty = py - 10;
+    }
+  }
+  aimLine.setAttribute('d', line);
+  aimGhost.setAttribute('d', ghost);
+  aimHead.setAttribute('d', head);
+  if (txt !== aimTxtStr) { aimTxtStr = txt; aimTxt.textContent = txt; }
+  const flip = tx > stageW - 150;
+  aimTxt.setAttribute('text-anchor', flip ? 'end' : 'start');
+  aimTxt.setAttribute('x', f1(flip ? tx - 28 : tx));
+  aimTxt.setAttribute('y', f1(clamp(ty, 12, stageH - 8)));
+}
+
+function setPressed(on, off) {
+  on.classList.add('on'); on.setAttribute('aria-pressed', 'true');
+  off.classList.remove('on'); off.setAttribute('aria-pressed', 'false');
+}
+$('bErupt').addEventListener('click', () => {
+  audio.ensure();
+  // ERUPT resets to a clean box and fires the next, wildly different, 3D direction
+  spawnOutgrowthAlongWorldDir(nextVaried3DDir(), 1.04, ++seedCounter * 131 + 19, true, 0);
+});
+$('bReset').addEventListener('click', resetHost);
+$('bSlow').addEventListener('click', (e) => {
+  timeScale = timeScale < 1 ? 1 : 0.2;
+  e.currentTarget.classList.toggle('on', timeScale < 1);
+  e.currentTarget.setAttribute('aria-pressed', String(timeScale < 1));
+});
+
+$('bSingle').addEventListener('click', () => { doubleHelix = false; setPressed($('bSingle'), $('bDouble')); });
+$('bDouble').addEventListener('click', () => { doubleHelix = true; setPressed($('bDouble'), $('bSingle')); });
+$('bPaper').addEventListener('click', () => { paperTarget = 1; stage.dataset.backdrop = 'paper'; setPressed($('bPaper'), $('bVoid')); });
+$('bVoid').addEventListener('click', () => { paperTarget = 0; stage.dataset.backdrop = 'void'; setPressed($('bVoid'), $('bPaper')); });
+
+const rRecoil = $('rRecoil'), recVal = $('recVal');
+rRecoil.addEventListener('input', () => {
+  const v = Number(rRecoil.value);
+  recoilTarget = v / 100;
+  recVal.textContent = v + '%';
+});
+const rFrac = $('rFrac'), fVal = $('fVal');
+rFrac.addEventListener('input', () => {
+  const v = Number(rFrac.value);
+  fracTarget = clamp(v / 100, 0, 1);
+  fVal.textContent = v + '%';
+});
+const rLoops = $('rLoops'), lVal = $('lVal');
+rLoops.addEventListener('input', () => {
+  const v = Number(rLoops.value) / 10;
+  loopsTarget = clamp(v, 2.5, 14.0);
+  lVal.textContent = v.toFixed(1);
+});
+
+// ------------------------------------------------------------------ boot
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); running = false; });
+canvas.addEventListener('webglcontextrestored', () => { if (initGL()) running = true; });
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver((es) => { visibleOnScreen = es[0].isIntersecting; }).observe(stage);
+}
+
+if (initGL()) {
+  resetHost();
+  resize();
+  const hash = location.hash || '';
+  if (hash.startsWith('#preview=')) {
+    // Deterministic stills: #preview=<paper|void>[-single]-<dN|floor|floorhit>[-c2]-tMS[-ink][-freeze]
+    const mode = hash.slice(9);
+    if (mode.includes('void')) { paper = paperTarget = 0; stage.dataset.backdrop = 'void'; setPressed($('bVoid'), $('bPaper')); }
+    if (mode.includes('single')) { doubleHelix = false; setPressed($('bSingle'), $('bDouble')); }
+    const dm = mode.match(/d(\d+)/);
+    const dirIdx = dm ? Number(dm[1]) % VARIED_3D_DIRS.length : 0;
+    const tm = mode.match(/t(\d+)/);
+    const targetMs = tm ? Number(tm[1]) : 1100;
+    if (mode.includes('quiet')) {
+      // the untouched box
+    } else if (mode.includes('floorhit')) {
+      // Floor eruption aimed right into the standing box -> physically smashes & launches it
+      spawnFloorOutgrowth([-1.45, FLOOR_Y, 0.25], norm([0.82, 0.42, -0.15]), 1.04, 71, 0);
+      spawnFloorOutgrowth([2.10, FLOOR_Y, -1.10], norm([-0.24, 0.94, 0.22]), 0.96, 139, 0);
+    } else if (mode.includes('floor')) {
+      // Two separate touched spots on the studio floor while the box stands intact
+      spawnFloorOutgrowth([-2.25, FLOOR_Y, 0.45], norm([0.36, 0.90, -0.22]), 1.02, 53, 0);
+      spawnFloorOutgrowth([1.85, FLOOR_Y, -0.85], norm([-0.32, 0.92, 0.24]), 0.95, 113, 0);
+    } else {
+      spawnOutgrowthAlongWorldDir(VARIED_3D_DIRS[dirIdx], 1.04, 37 + dirIdx * 19, false, 0);
+    }
+    const steps = Math.max(1, Math.round(targetMs / 16));
+    const chainSecond = mode.includes('c2');
+    for (let i = 0; i < steps; i++) {
+      if (chainSecond && i === Math.floor(steps * 0.45)) {
+        spawnOutgrowthAlongWorldDir(VARIED_3D_DIRS[(dirIdx + 2) % VARIED_3D_DIRS.length], 1.0, 173, false, 0);
+      }
+      simulate(0.016, 0.016);
+    }
+    if (mode.includes('omen')) { omen.kind = mode.includes('floor') ? 'floor' : 'box'; omen.s = 0.9; omen.floor = [1.6, 0.9]; }
+    if (mode.includes('ink')) rig.inkT = 9;
+    if (mode.includes('ink') || mode.includes('freeze') || mode.includes('omen')) frozen = true;
+  } else {
+    // The box stands there, untouched, for most of a second. Then it happens.
+    setTimeout(() => {
+      if (sites.length === 0 && floorSites.length === 0 && !press) {
+        spawnOutgrowthAlongWorldDir(VARIED_3D_DIRS[presetIdx++ % VARIED_3D_DIRS.length], 1.04, 37, false, 0);
+      }
+    }, 900);
+  }
+  requestAnimationFrame((t) => { lastT = t; frame(t); });
+  // When opened standalone in a full browser tab (Cloudflare Pages, Tailscale, etc.), expand cleanly to fill the window
+  try {
+    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'file:';
+    if (window.self === window.top && !isLocal && !(location.hash || '').startsWith('#preview=')) {
+      const syncBodyBg = () => {
+        const isVoid = stage.dataset.backdrop === 'void';
+        document.body.style.background = isVoid ? '#0a090a' : '#f4f2ec';
+        document.body.style.color = isVoid ? '#e6e0e2' : '#1d1b1c';
+        document.body.style.transition = 'background-color .35s ease, color .35s ease';
+      };
+      const fitStandalone = () => {
+        const bar = document.querySelector('.bar'), sl = document.querySelector('.sliders');
+        const ctrlH = (bar ? bar.offsetHeight : 36) + (sl ? sl.offsetHeight : 44) + 28;
+        const h = Math.max(420, window.innerHeight - ctrlH);
+        stage.style.height = h + 'px';
+        stage.style.borderRadius = '0';
+        const kg = document.querySelector('.kg');
+        if (kg) { kg.style.maxWidth = '100%'; kg.style.padding = '0'; }
+        if (bar) { bar.style.padding = '0 12px'; }
+        if (sl) { sl.style.padding = '0 12px 10px'; }
+      };
+      syncBodyBg();
+      fitStandalone();
+      window.addEventListener('resize', fitStandalone);
+      $('bPaper').addEventListener('click', syncBodyBg);
+      $('bVoid').addEventListener('click', syncBodyBg);
+    }
+  } catch (_) {}
+}
+})();
+</script>
+</body>
+</html>
